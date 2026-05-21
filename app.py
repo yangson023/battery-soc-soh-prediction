@@ -1,0 +1,1480 @@
+from __future__ import annotations
+
+import cgi
+import json
+import math
+import os
+import re
+import struct
+import tempfile
+import zlib
+from dataclasses import dataclass
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import pandas as pd
+
+
+DEFAULT_FILES = [
+    r"C:\Users\Lenovo\Downloads\Mechanically Induced Thermal Runaway for Li-ion Batteries\excel\LFP_15Ah_50SOC_cell1_MAX.xlsx",
+    r"C:\Users\Lenovo\Downloads\Mechanically Induced Thermal Runaway for Li-ion Batteries\excel\LFP_15Ah_50SOC_cell2.xlsx",
+    r"C:\Users\Lenovo\Downloads\Mechanically Induced Thermal Runaway for Li-ion Batteries\excel\LFP_15Ah_80SOC__cell1_MAX_2.xlsx",
+    r"C:\Users\Lenovo\Downloads\Mechanically Induced Thermal Runaway for Li-ion Batteries\excel\LFP_15Ah_80SOC__cell2_MAX_2.xlsx",
+    r"C:\Users\Lenovo\Downloads\Mechanically Induced Thermal Runaway for Li-ion Batteries\excel\LFP_15Ah_100SOC_MAX.xlsx",
+    r"C:\Users\Lenovo\Downloads\Mechanically Induced Thermal Runaway for Li-ion Batteries\excel\LFP_15000mAh_10SOC_max.xlsx",
+]
+
+FEATURES = ["time_s", "current_a", "voltage_v", "temperature_c", "charge_ah"]
+
+
+@dataclass
+class BatteryRecord:
+    name: str
+    data: pd.DataFrame
+    soc: float | None
+    soh: float | None
+    capacity_ah: float | None
+
+
+class NumpyLSTMRegressor:
+    """A compact many-to-one LSTM regressor for MVP-sized battery traces."""
+
+    def __init__(self, input_dim: int, hidden_dim: int = 16, output_dim: int = 2, seed: int = 7):
+        rng = np.random.default_rng(seed)
+        scale = 1.0 / math.sqrt(input_dim + hidden_dim)
+        self.input_dim = input_dim
+        self.hidden_dim = hidden_dim
+        self.output_dim = output_dim
+        self.W = rng.normal(0, scale, size=(input_dim + hidden_dim, 4 * hidden_dim))
+        self.b = np.zeros(4 * hidden_dim)
+        self.Wy = rng.normal(0, 0.1, size=(hidden_dim, output_dim))
+        self.by = np.zeros(output_dim)
+
+    @staticmethod
+    def sigmoid(x: np.ndarray) -> np.ndarray:
+        return 1.0 / (1.0 + np.exp(-np.clip(x, -40, 40)))
+
+    def forward(self, x: np.ndarray) -> tuple[np.ndarray, list[dict[str, np.ndarray]]]:
+        h = np.zeros((x.shape[0], self.hidden_dim))
+        c = np.zeros((x.shape[0], self.hidden_dim))
+        cache: list[dict[str, np.ndarray]] = []
+        for t in range(x.shape[1]):
+            z = np.concatenate([x[:, t, :], h], axis=1)
+            gates = z @ self.W + self.b
+            i = self.sigmoid(gates[:, : self.hidden_dim])
+            f = self.sigmoid(gates[:, self.hidden_dim : 2 * self.hidden_dim])
+            o = self.sigmoid(gates[:, 2 * self.hidden_dim : 3 * self.hidden_dim])
+            g = np.tanh(gates[:, 3 * self.hidden_dim :])
+            c_prev = c
+            c = f * c_prev + i * g
+            h_prev = h
+            h = o * np.tanh(c)
+            cache.append({"z": z, "i": i, "f": f, "o": o, "g": g, "c": c, "c_prev": c_prev, "h_prev": h_prev})
+        return h @ self.Wy + self.by, cache
+
+    def fit(self, x: np.ndarray, y: np.ndarray, epochs: int = 90, lr: float = 0.015, batch_size: int = 32) -> list[float]:
+        losses: list[float] = []
+        n = x.shape[0]
+        rng = np.random.default_rng(11)
+        for _ in range(epochs):
+            order = rng.permutation(n)
+            epoch_losses = []
+            for start in range(0, n, batch_size):
+                idx = order[start : start + batch_size]
+                xb, yb = x[idx], y[idx]
+                pred, cache = self.forward(xb)
+                err = pred - yb
+                epoch_losses.append(float(np.mean(err**2)))
+                dy = (2.0 / yb.shape[0]) * err
+                dWy = cache[-1]["c"] * 0.0
+                # Last hidden state is recoverable from output layer gradient path.
+                h_last = np.zeros((yb.shape[0], self.hidden_dim))
+                if cache:
+                    h_last = cache[-1]["o"] * np.tanh(cache[-1]["c"])
+                dWy = h_last.T @ dy
+                dby = dy.sum(axis=0)
+                dh = dy @ self.Wy.T
+                dc_next = np.zeros_like(dh)
+                dW = np.zeros_like(self.W)
+                db = np.zeros_like(self.b)
+                for t in range(len(cache) - 1, -1, -1):
+                    item = cache[t]
+                    c_t = item["c"]
+                    tanh_c = np.tanh(c_t)
+                    do = dh * tanh_c
+                    dc = dh * item["o"] * (1 - tanh_c**2) + dc_next
+                    df = dc * item["c_prev"]
+                    di = dc * item["g"]
+                    dg = dc * item["i"]
+                    dc_next = dc * item["f"]
+                    di_raw = di * item["i"] * (1 - item["i"])
+                    df_raw = df * item["f"] * (1 - item["f"])
+                    do_raw = do * item["o"] * (1 - item["o"])
+                    dg_raw = dg * (1 - item["g"] ** 2)
+                    dgates = np.concatenate([di_raw, df_raw, do_raw, dg_raw], axis=1)
+                    dW += item["z"].T @ dgates
+                    db += dgates.sum(axis=0)
+                    dz = dgates @ self.W.T
+                    dh = dz[:, self.input_dim :]
+                for grad in (dW, db, dWy, dby):
+                    np.clip(grad, -1.0, 1.0, out=grad)
+                self.W -= lr * dW
+                self.b -= lr * db
+                self.Wy -= lr * dWy
+                self.by -= lr * dby
+            losses.append(float(np.mean(epoch_losses)))
+        return losses
+
+    def predict(self, x: np.ndarray) -> np.ndarray:
+        return self.forward(x)[0]
+
+
+def infer_soc(name: str) -> float | None:
+    match = re.search(r"(\d{1,3})\s*S[O0]C", name, flags=re.IGNORECASE)
+    if not match:
+        return None
+    return float(np.clip(float(match.group(1)), 0, 100))
+
+
+def infer_capacity_ah(name: str) -> float | None:
+    match = re.search(r"(\d+(?:\.\d+)?)\s*mAh", name, flags=re.IGNORECASE)
+    if match:
+        return float(match.group(1)) / 1000.0
+    match = re.search(r"(\d+(?:\.\d+)?)\s*Ah", name, flags=re.IGNORECASE)
+    if match:
+        return float(match.group(1))
+    return None
+
+
+def infer_soh(name: str, capacity_ah: float | None) -> float | None:
+    if capacity_ah is None:
+        return 100.0 if infer_soc(name) is not None else None
+    return float(np.clip(capacity_ah / 15.0 * 100.0, 60, 110))
+
+
+def normalize_columns(df: pd.DataFrame) -> pd.DataFrame:
+    cols = [str(c).strip() for c in df.columns]
+    lower = [c.lower() for c in cols]
+
+    def find_col(*tokens: str) -> str | None:
+        for col, low in zip(cols, lower):
+            if all(token in low for token in tokens):
+                return col
+        return None
+
+    def exact_col(*names: str) -> str | None:
+        wanted = {name.lower() for name in names}
+        for col, low in zip(cols, lower):
+            if low in wanted:
+                return col
+        return None
+
+    time_col = find_col("reltime") or find_col("time")
+    current_col = find_col("current") or find_col("curr") or find_col("load")
+    voltage_col = find_col("voltage") or find_col("volt") or exact_col("v")
+    temp_col = find_col("[c]") or find_col("temp") or find_col("function") or find_col("max")
+    charge_col = find_col("capacity") or find_col("charge") or exact_col("q")
+    mapped = {
+        "time_s": time_col,
+        "current_a": current_col,
+        "voltage_v": voltage_col,
+        "temperature_c": temp_col,
+        "charge_ah": charge_col,
+    }
+    cleaned = pd.DataFrame()
+    for out_col, src_col in mapped.items():
+        if src_col is None:
+            if out_col == "time_s":
+                cleaned[out_col] = np.arange(len(df), dtype=float)
+            elif out_col == "temperature_c":
+                cleaned[out_col] = 25.0
+            else:
+                cleaned[out_col] = 0.0
+        else:
+            cleaned[out_col] = pd.to_numeric(df[src_col], errors="coerce")
+    cleaned = cleaned.replace([np.inf, -np.inf], np.nan).dropna(how="all")
+    cleaned = cleaned.interpolate(limit_direction="both").fillna(0)
+    if current_col is None and charge_col is not None and len(cleaned) > 1:
+        dt = np.gradient(cleaned["time_s"].to_numpy(dtype=float))
+        dt[np.abs(dt) < 1e-9] = 1.0
+        cleaned["current_a"] = np.gradient(cleaned["charge_ah"].to_numpy(dtype=float)) / dt * 3600.0
+    return cleaned[FEATURES]
+
+
+MAT_NUMERIC_DTYPES = {
+    1: "i1",
+    2: "u1",
+    3: "<i2",
+    4: "<u2",
+    5: "<i4",
+    6: "<u4",
+    7: "<f4",
+    9: "<f8",
+    12: "<i8",
+    13: "<u8",
+}
+MAT_CLASSES = {
+    1: "cell",
+    2: "struct",
+    4: "char",
+    6: "double",
+    7: "single",
+    8: "int8",
+    9: "uint8",
+    10: "int16",
+    11: "uint16",
+    12: "int32",
+    13: "uint32",
+    14: "int64",
+    15: "uint64",
+}
+
+
+def read_mat_element(buf: bytes, pos: int) -> tuple[int, bytes, int]:
+    tag = struct.unpack("<I", buf[pos : pos + 4])[0]
+    if tag >> 16:
+        dtype = tag & 0xFFFF
+        nbytes = tag >> 16
+        return dtype, buf[pos + 4 : pos + 4 + nbytes], pos + 8
+    dtype, nbytes = struct.unpack("<II", buf[pos : pos + 8])
+    start = pos + 8
+    return dtype, buf[start : start + nbytes], start + nbytes + ((8 - nbytes % 8) % 8)
+
+
+def decode_mat_matrix(buf: bytes) -> dict[str, Any]:
+    pos = 0
+    _, data, pos = read_mat_element(buf, pos)
+    class_id = struct.unpack("<I", data[:4])[0] & 0xFF
+    mat_class = MAT_CLASSES.get(class_id, str(class_id))
+    _, data, pos = read_mat_element(buf, pos)
+    dims = tuple(struct.unpack("<" + "i" * (len(data) // 4), data))
+    _, data, pos = read_mat_element(buf, pos)
+    name = data.decode("utf-8", "replace")
+    if mat_class == "cell":
+        values = []
+        while pos < len(buf):
+            dtype, data, pos = read_mat_element(buf, pos)
+            values.append(decode_mat_matrix(data) if dtype == 14 and data else {"kind": "empty"})
+        return {"kind": "cell", "name": name, "shape": dims, "values": values}
+    if mat_class == "char":
+        dtype, data, pos = read_mat_element(buf, pos)
+        text = data.decode("utf-16le" if dtype == 17 else "utf-8", "replace").replace("\x00", "")
+        return {"kind": "char", "name": name, "shape": dims, "text": text}
+    if mat_class in {"double", "single", "uint8", "int8", "int16", "uint16", "int32", "uint32", "int64", "uint64"}:
+        dtype, data, pos = read_mat_element(buf, pos)
+        if dtype in MAT_NUMERIC_DTYPES:
+            arr = np.frombuffer(data, dtype=np.dtype(MAT_NUMERIC_DTYPES[dtype]))
+            if dims:
+                arr = arr.reshape(dims, order="F")
+            return {"kind": "numeric", "class": mat_class, "name": name, "shape": dims, "array": arr.copy()}
+    children = []
+    while pos < len(buf):
+        dtype, data, pos = read_mat_element(buf, pos)
+        children.append(decode_mat_matrix(data) if dtype == 14 and data else {"kind": "raw", "dtype": dtype, "data": data})
+    return {"kind": "struct", "class": mat_class, "name": name, "shape": dims, "children": children}
+
+
+def mat_top_matrices(raw: bytes, start: int = 128) -> list[dict[str, Any]]:
+    pos = start
+    matrices: list[dict[str, Any]] = []
+    while pos + 8 <= len(raw):
+        dtype, data, pos = read_mat_element(raw, pos)
+        if dtype == 15:
+            data = zlib.decompress(data)
+            dtype, data, _ = read_mat_element(data, 0)
+        if dtype == 14 and data:
+            matrices.append(decode_mat_matrix(data))
+    return matrices
+
+
+def find_table_cell(obj: dict[str, Any]) -> dict[str, Any] | None:
+    if obj.get("kind") == "cell":
+        values = obj.get("values", [])
+        if len(values) >= 8:
+            data_cell = values[2]
+            names_cell = values[7]
+            if data_cell.get("kind") == "cell" and names_cell.get("kind") == "cell":
+                return obj
+    for key in ("values", "children"):
+        for child in obj.get(key, []):
+            if isinstance(child, dict):
+                found = find_table_cell(child)
+                if found is not None:
+                    return found
+    return None
+
+
+def read_mat_table(path: str) -> pd.DataFrame:
+    raw = Path(path).read_bytes()
+    roots = mat_top_matrices(raw)
+    search_roots = list(roots)
+    for root in roots:
+        if root.get("kind") == "numeric" and root.get("class") == "uint8" and root["array"].size > 100:
+            payload = bytes(root["array"].reshape(-1, order="F").astype("uint8").tolist())
+            for offset in (0, 8, 16, 64, 128, 136, 144):
+                try:
+                    search_roots.extend(mat_top_matrices(payload, offset))
+                except Exception:
+                    continue
+    table = None
+    for root in search_roots:
+        table = find_table_cell(root)
+        if table is not None:
+            break
+    if table is None:
+        numeric_arrays = []
+        for root in search_roots:
+            collect_numeric_arrays(root, numeric_arrays)
+        numeric_arrays = [arr.reshape(-1) for arr in numeric_arrays if arr.size >= 10]
+        if not numeric_arrays:
+            raise ValueError("MAT file does not contain a readable numeric table.")
+        data = {f"x{i + 1}": arr for i, arr in enumerate(numeric_arrays[:5])}
+        return normalize_columns(pd.DataFrame(data))
+    data_values = table["values"][2]["values"]
+    name_values = table["values"][7]["values"]
+    names = [item.get("text", f"x{i + 1}") for i, item in enumerate(name_values)]
+    columns: dict[str, np.ndarray] = {}
+    for i, item in enumerate(data_values):
+        if item.get("kind") == "numeric":
+            name = names[i] if i < len(names) and names[i] else f"x{i + 1}"
+            columns[name] = item["array"].reshape(-1, order="F")
+    if not columns:
+        raise ValueError("MAT table has no numeric columns.")
+    return normalize_columns(pd.DataFrame(columns))
+
+
+def collect_numeric_arrays(obj: dict[str, Any], out: list[np.ndarray]) -> None:
+    if obj.get("kind") == "numeric":
+        out.append(obj["array"])
+    for key in ("values", "children"):
+        for child in obj.get(key, []):
+            if isinstance(child, dict):
+                collect_numeric_arrays(child, out)
+
+
+def read_table(path: str) -> pd.DataFrame:
+    suffix = Path(path).suffix.lower()
+    if suffix == ".csv":
+        return normalize_columns(pd.read_csv(path))
+    if suffix in {".xlsx", ".xlsm", ".xls"}:
+        xls = pd.ExcelFile(path)
+        best: pd.DataFrame | None = None
+        for sheet in xls.sheet_names:
+            df = pd.read_excel(path, sheet_name=sheet)
+            cleaned = normalize_columns(df)
+            if best is None or len(cleaned) > len(best):
+                best = cleaned
+        if best is None:
+            raise ValueError("Excel 文件中没有可读取的工作表")
+        return best
+    if suffix == ".mat":
+        return read_mat_table(path)
+    raise ValueError(f"暂不支持的文件类型：{suffix}")
+
+
+def load_records(paths: list[str]) -> list[BatteryRecord]:
+    records: list[BatteryRecord] = []
+    for path in paths:
+        data = read_table(path)
+        name = Path(path).name
+        capacity = infer_capacity_ah(name)
+        soh = infer_soh(name, capacity)
+        if soh is None:
+            soh = estimate_soh_from_charge(data, capacity)
+        records.append(BatteryRecord(name, data, infer_soc(name), soh, capacity))
+    return records
+
+
+def summarize_record(record: BatteryRecord) -> dict[str, Any]:
+    data = record.data
+    return {
+        "name": record.name,
+        "rows": int(len(data)),
+        "soc_label": record.soc,
+        "soh_label": record.soh,
+        "capacity_ah": record.capacity_ah,
+        "voltage_min": float(data["voltage_v"].min()),
+        "voltage_max": float(data["voltage_v"].max()),
+        "temp_min": float(data["temperature_c"].min()),
+        "temp_max": float(data["temperature_c"].max()),
+        "current_min": float(data["current_a"].min()),
+        "current_max": float(data["current_a"].max()),
+        "charge_min": float(data["charge_ah"].min()),
+        "charge_max": float(data["charge_ah"].max()),
+    }
+
+
+def charge_based_soc_series(data: pd.DataFrame) -> np.ndarray | None:
+    q = data["charge_ah"].to_numpy(dtype=float)
+    v = data["voltage_v"].to_numpy(dtype=float)
+    q_span = float(np.nanmax(q) - np.nanmin(q)) if len(q) else 0.0
+    if len(q) < 3 or q_span < 1e-9:
+        return None
+    normalized = (q - np.nanmin(q)) / q_span * 100.0
+    corr = np.corrcoef(q, v)[0, 1] if np.nanstd(v) > 1e-9 and np.nanstd(q) > 1e-9 else 0.0
+    soc = normalized if corr >= 0 else 100.0 - normalized
+    return np.clip(soc, 0, 100)
+
+
+def estimate_soh_from_charge(data: pd.DataFrame, capacity_ah: float | None) -> float | None:
+    q = data["charge_ah"].to_numpy(dtype=float)
+    q_span = float(np.nanmax(q) - np.nanmin(q)) if len(q) else 0.0
+    if q_span < 1e-9:
+        return None
+    if capacity_ah and capacity_ah > 0:
+        return float(np.clip(q_span / capacity_ah * 100.0, 0, 120))
+    return 100.0
+
+
+def make_windows(records: list[BatteryRecord], window: int = 28, stride: int = 18) -> tuple[np.ndarray, np.ndarray, list[str]]:
+    xs: list[np.ndarray] = []
+    ys: list[list[float]] = []
+    names: list[str] = []
+    for record in records:
+        if len(record.data) < window:
+            continue
+        values = record.data[FEATURES].to_numpy(dtype=float)
+        soc_series = charge_based_soc_series(record.data)
+        soh_label = record.soh if record.soh is not None else estimate_soh_from_charge(record.data, record.capacity_ah)
+        if record.soc is None and soc_series is None:
+            continue
+        if soh_label is None:
+            soh_label = 100.0
+        if len(values) > 900:
+            idx = np.linspace(0, len(values) - 1, 900).astype(int)
+            values = values[idx]
+            if soc_series is not None:
+                soc_series = soc_series[idx]
+        local_stride = max(stride, len(values) // 48)
+        for start in range(0, max(1, len(values) - window), local_stride):
+            segment = values[start : start + window]
+            if len(segment) == window:
+                soc_label = record.soc if record.soc is not None else float(soc_series[start + window - 1])
+                xs.append(segment)
+                ys.append([soc_label / 100.0, soh_label / 100.0])
+                names.append(record.name)
+    if not xs:
+        raise ValueError("没有足够的带标签数据训练模型；文件名需要包含类似 50SOC 的 SOC 标签。")
+    return np.stack(xs), np.asarray(ys, dtype=float), names
+
+
+def standardize(train_x: np.ndarray, pred_x: np.ndarray) -> tuple[np.ndarray, np.ndarray, dict[str, list[float]]]:
+    mean = train_x.reshape(-1, train_x.shape[-1]).mean(axis=0)
+    std = train_x.reshape(-1, train_x.shape[-1]).std(axis=0)
+    std[std < 1e-6] = 1.0
+    return (train_x - mean) / std, (pred_x - mean) / std, {"mean": mean.tolist(), "std": std.tolist()}
+
+
+def series_for_chart(record: BatteryRecord, max_points: int = 220) -> dict[str, list[float]]:
+    df = record.data
+    idx = np.linspace(0, len(df) - 1, min(max_points, len(df))).astype(int)
+    sampled = df.iloc[idx]
+    result = {col: [float(v) for v in sampled[col].to_numpy()] for col in FEATURES}
+    soc = charge_based_soc_series(df)
+    if soc is not None:
+        result["soc_curve"] = [float(v) for v in soc[idx]]
+    return result
+
+
+def run_pipeline(paths: list[str]) -> dict[str, Any]:
+    records = load_records(paths)
+    train_x, train_y, window_names = make_windows(records)
+    train_x_std, pred_x_std, scaler = standardize(train_x, train_x)
+    model = NumpyLSTMRegressor(input_dim=len(FEATURES), hidden_dim=14, output_dim=2)
+    losses = model.fit(train_x_std, train_y, epochs=80, lr=0.012, batch_size=24)
+    preds = model.predict(pred_x_std)
+    by_file: dict[str, list[np.ndarray]] = {}
+    for name, pred in zip(window_names, preds):
+        by_file.setdefault(name, []).append(pred)
+    raw_by_name: dict[str, np.ndarray] = {}
+    for name, items in by_file.items():
+        raw_by_name[name] = np.mean(np.stack(items), axis=0)
+    soc_pairs = [
+        (raw_by_name[record.name][0] * 100.0, record.soc)
+        for record in records
+        if record.name in raw_by_name and record.soc is not None
+    ]
+    soh_pairs = [
+        (raw_by_name[record.name][1] * 100.0, record.soh)
+        for record in records
+        if record.name in raw_by_name and record.soh is not None
+    ]
+    soc_cal = fit_linear_calibration(soc_pairs)
+    soh_cal = fit_linear_calibration(soh_pairs)
+    predictions = []
+    for record in records:
+        avg = raw_by_name.get(record.name)
+        if avg is not None:
+            soc_pred = float(np.clip(apply_linear_calibration(avg[0] * 100.0, soc_cal), 0, 100))
+            soh_pred = float(np.clip(apply_linear_calibration(avg[1] * 100.0, soh_cal), 0, 120))
+            soc_curve = charge_based_soc_series(record.data)
+            if record.soc is None and soc_curve is not None:
+                soc_pred = float(np.clip(0.45 * soc_pred + 0.55 * float(soc_curve[-1]), 0, 100))
+            charge_soh = estimate_soh_from_charge(record.data, record.capacity_ah)
+            if record.soh is None and charge_soh is not None:
+                soh_pred = float(np.clip(charge_soh, 0, 120))
+        else:
+            soc_pred = None
+            soh_pred = None
+        predictions.append(
+            {
+                **summarize_record(record),
+                "soc_pred": soc_pred,
+                "soh_pred": soh_pred,
+                "series": series_for_chart(record),
+            }
+        )
+    return {
+        "features": FEATURES,
+        "window": int(train_x.shape[1]),
+        "samples": int(train_x.shape[0]),
+        "loss": [float(v) for v in losses],
+        "scaler": scaler,
+        "calibration": {"soc": soc_cal, "soh": soh_cal},
+        "predictions": predictions,
+        "soh_note": "SOH 优先使用文件名容量或容量 Q 的可用容量估计；若文件缺少额定容量和循环老化标签，则显示为容量健康指数基线，后续可接入真实 SOH 标签替换。",
+    }
+
+
+def fit_linear_calibration(pairs: list[tuple[float, float | None]]) -> dict[str, float]:
+    clean = [(float(x), float(y)) for x, y in pairs if y is not None and np.isfinite(x) and np.isfinite(y)]
+    if len(clean) < 2 or len({round(y, 6) for _, y in clean}) < 2:
+        return {"a": 1.0, "b": 0.0}
+    x = np.asarray([p[0] for p in clean])
+    y = np.asarray([p[1] for p in clean])
+    if float(np.std(x)) < 1e-6:
+        return {"a": 1.0, "b": float(np.mean(y - x))}
+    a, b = np.polyfit(x, y, deg=1)
+    return {"a": float(a), "b": float(b)}
+
+
+def apply_linear_calibration(value: float, cal: dict[str, float]) -> float:
+    return float(cal.get("a", 1.0) * value + cal.get("b", 0.0))
+
+
+HTML = r"""<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>磷酸铁锂 SOC / SOH 预测 MVP</title>
+  <style>
+    :root {
+      --ink: #13211c;
+      --muted: #5f6f69;
+      --jade: #1f8a70;
+      --ginkgo: #e7b84f;
+      --rose: #ff7aa8;
+      --sky: #6cc6ff;
+      --violet: #8c7bff;
+      --paper: rgba(255, 255, 255, .82);
+      --line: rgba(19, 33, 28, .2);
+      --tech-font: "Bahnschrift", "Rajdhani", "Agency FB", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+      --display-font: "YouYuan", "Microsoft YaHei UI", "PingFang SC", sans-serif;
+      --mono-font: "Cascadia Mono", "Consolas", "Lucida Console", monospace;
+      font-family: var(--tech-font);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      color: var(--ink);
+      font-family: var(--tech-font);
+      background:
+        radial-gradient(circle at 12% 18%, rgba(255,122,168,.28), transparent 22%),
+        radial-gradient(circle at 82% 10%, rgba(108,198,255,.34), transparent 25%),
+        radial-gradient(circle at 72% 72%, rgba(231,184,79,.32), transparent 28%),
+        linear-gradient(135deg, #fef7fb 0%, #e7f8ff 36%, #fff8dc 68%, #e5f8ed 100%);
+      overflow-x: hidden;
+    }
+    body:before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: -3;
+      background-image:
+        linear-gradient(rgba(31,138,112,.055) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(31,138,112,.055) 1px, transparent 1px);
+      background-size: 34px 34px;
+      mask-image: linear-gradient(180deg, rgba(0,0,0,.72), rgba(0,0,0,.12));
+    }
+    body:after {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: -2;
+      opacity: .72;
+      background:
+        linear-gradient(90deg, transparent 0 7%, rgba(32, 236, 196, .2) 7% 7.18%, transparent 7.18% 17%, rgba(108,198,255,.18) 17% 17.16%, transparent 17.16% 100%),
+        linear-gradient(0deg, transparent 0 12%, rgba(32, 236, 196, .14) 12% 12.2%, transparent 12.2% 34%, rgba(231,184,79,.16) 34% 34.2%, transparent 34.2% 100%),
+        radial-gradient(circle at 7% 22%, rgba(32,236,196,.42) 0 3px, transparent 4px),
+        radial-gradient(circle at 28% 76%, rgba(108,198,255,.36) 0 3px, transparent 4px),
+        radial-gradient(circle at 86% 18%, rgba(231,184,79,.42) 0 4px, transparent 5px),
+        radial-gradient(circle at 93% 68%, rgba(255,122,168,.36) 0 3px, transparent 4px);
+      background-size: 220px 150px, 240px 180px, 260px 220px, 320px 220px, 300px 260px, 260px 240px;
+      filter: blur(.25px);
+      mask-image: linear-gradient(180deg, rgba(0,0,0,.46), rgba(0,0,0,.72) 42%, rgba(0,0,0,.22));
+    }
+    .techOverlay {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: -1;
+      opacity: .78;
+    }
+    #leavesLayer {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      pointer-events: none;
+      z-index: 2;
+    }
+    .landscape {
+      position: fixed;
+      inset: auto 0 0 0;
+      height: 38vh;
+      pointer-events: none;
+      opacity: .9;
+      z-index: -2;
+      filter: drop-shadow(0 -12px 22px rgba(69,105,98,.12));
+    }
+    .wrap { width: min(1180px, calc(100% - 32px)); margin: 0 auto; padding: 24px 0 32px; position: relative; z-index: 3; }
+    header {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 18px;
+      align-items: end;
+      padding: 24px 18px 20px;
+      border-bottom: 3px solid rgba(19,33,28,.22);
+      position: relative;
+      min-height: 128px;
+      border-radius: 8px;
+      overflow: hidden;
+      background:
+        linear-gradient(90deg, rgba(255,255,255,.92), rgba(255,255,255,.72) 52%, rgba(232,248,255,.48)),
+        radial-gradient(circle at 18% 22%, rgba(231,184,79,.34), transparent 22%),
+        radial-gradient(circle at 76% 28%, rgba(108,198,255,.24), transparent 28%);
+      box-shadow: inset 0 0 0 1px rgba(255,255,255,.62), 0 14px 34px rgba(47,74,66,.08);
+    }
+    header:after {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: -7px;
+      height: 4px;
+      background: repeating-linear-gradient(90deg, var(--rose), var(--rose) 24px, var(--ginkgo) 24px, var(--ginkgo) 48px, var(--sky) 48px, var(--sky) 72px);
+      border-radius: 999px;
+    }
+    header:before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      opacity: .82;
+      filter: blur(1.2px);
+      background:
+        linear-gradient(90deg, transparent 0 9%, rgba(31,138,112,.16) 9% 9.35%, transparent 9.35% 14%, rgba(31,138,112,.16) 14% 14.35%, transparent 14.35% 100%),
+        linear-gradient(0deg, rgba(19,33,28,.16) 0 3px, transparent 3px 100%),
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 180'%3E%3Cpath d='M0 142 C180 104 268 128 382 88 C500 46 646 86 760 54 C918 10 1038 62 1200 24 L1200 180 L0 180 Z' fill='%2399cbbb' fill-opacity='.46'/%3E%3Cpath d='M74 138 L74 92 L92 92 L92 138 M118 138 L118 80 L138 80 L138 138 M164 138 L164 88 L184 88 L184 138' stroke='%232f6459' stroke-width='8' stroke-linecap='round' fill='none' opacity='.42'/%3E%3Cpath d='M228 138 L228 78 L342 78 L342 138 M244 78 L285 43 L326 78 M260 138 L260 103 M286 138 L286 99 M312 138 L312 103' stroke='%232f6459' stroke-width='8' stroke-linecap='round' stroke-linejoin='round' fill='none' opacity='.42'/%3E%3Cpath d='M760 140 L760 70 L930 70 L930 140 M784 70 L845 28 L906 70 M798 140 L798 98 M842 140 L842 90 M886 140 L886 98' stroke='%232f6459' stroke-width='9' stroke-linecap='round' stroke-linejoin='round' fill='none' opacity='.38'/%3E%3Cpath d='M430 145 C462 104 510 104 542 145 M558 145 C590 102 642 102 674 145' stroke='%23d8a930' stroke-width='11' stroke-linecap='round' fill='none' opacity='.46'/%3E%3Cpath d='M1030 136 c30-34 66-34 96 0' stroke='%23d8a930' stroke-width='10' stroke-linecap='round' fill='none' opacity='.42'/%3E%3Ccircle cx='498' cy='86' r='10' fill='%23e7b84f' opacity='.42'/%3E%3Ccircle cx='620' cy='80' r='8' fill='%23e7b84f' opacity='.38'/%3E%3Cpath d='M20 154 H1180' stroke='%232f6459' stroke-width='6' stroke-linecap='round' opacity='.34'/%3E%3C/svg%3E");
+      background-repeat: repeat, repeat, no-repeat;
+      background-size: 120px 44px, 100% 100%, cover;
+      background-position: right 18px top 18px, left bottom, center bottom;
+      mask-image: linear-gradient(90deg, rgba(0,0,0,.2), rgba(0,0,0,.68) 28%, rgba(0,0,0,.75));
+    }
+    header > * { position: relative; z-index: 1; }
+    h1 {
+      margin: 0;
+      font-size: clamp(28px, 4vw, 48px);
+      letter-spacing: 0;
+      line-height: 1.12;
+      color: #14211d;
+      text-shadow: 3px 3px 0 rgba(255,255,255,.92), 6px 6px 0 rgba(231,184,79,.35);
+      font-family: var(--display-font);
+      font-weight: 900;
+    }
+    .tagline { margin: 10px 0 0; color: var(--muted); max-width: 760px; line-height: 1.7; font-family: var(--tech-font); font-weight: 650; }
+    .school {
+      display: flex; align-items: center; gap: 10px; padding: 10px 14px;
+      background: rgba(255,255,255,.74); border: 3px solid rgba(19,33,28,.76); border-radius: 8px;
+      font-weight: 700; white-space: nowrap;
+      box-shadow: 6px 6px 0 rgba(31,138,112,.25);
+      transform: rotate(1deg);
+      font-family: var(--display-font);
+    }
+    .panda {
+      width: 54px; height: 50px; border-radius: 48% 48% 44% 44%; background: #fff; border: 3px solid #1f2724;
+      position: relative; box-shadow: inset 0 -7px 0 rgba(231,184,79,.12), 3px 3px 0 rgba(255,122,168,.22);
+      flex: 0 0 auto;
+      transform: rotate(-5deg);
+      animation: pandaBob 2.8s ease-in-out infinite;
+    }
+    .panda:before, .panda:after {
+      content: ""; position: absolute; width: 17px; height: 17px; background: #1f2724; border-radius: 50%; top: -9px;
+      border: 2px solid #1f2724;
+    }
+    .panda:before { left: 3px; transform: rotate(-18deg); } .panda:after { right: 3px; transform: rotate(18deg); }
+    .eye {
+      position: absolute; width: 15px; height: 19px; background: #1f2724; border-radius: 50%; top: 14px;
+    }
+    .eye:after {
+      content: ""; position: absolute; width: 4px; height: 4px; border-radius: 50%; background: #fff; top: 4px; left: 4px;
+    }
+    .eye.left { left: 9px; transform: rotate(20deg); } .eye.right { right: 9px; transform: rotate(-20deg); }
+    .visor {
+      position: absolute;
+      left: 7px;
+      top: 12px;
+      width: 40px;
+      height: 19px;
+      border: 2px solid rgba(32,236,196,.95);
+      border-radius: 14px;
+      box-shadow: 0 0 8px rgba(32,236,196,.72), inset 0 0 8px rgba(108,198,255,.28);
+      background: linear-gradient(90deg, rgba(108,198,255,.16), rgba(32,236,196,.08));
+      mix-blend-mode: multiply;
+    }
+    .visor:after {
+      content: "";
+      position: absolute;
+      left: 18px;
+      top: -2px;
+      width: 2px;
+      height: 19px;
+      background: rgba(32,236,196,.72);
+    }
+    .nose { position: absolute; left: 22px; top: 29px; width: 10px; height: 7px; background: #1f2724; border-radius: 50%; }
+    .mouth {
+      position: absolute; left: 25px; top: 35px; width: 10px; height: 7px;
+      border-bottom: 3px solid #1f2724; border-radius: 0 0 10px 10px; transform: rotate(-8deg);
+    }
+    .blush {
+      position: absolute; width: 9px; height: 5px; border-radius: 50%; background: rgba(255,122,168,.62); top: 31px;
+    }
+    .blush.left { left: 7px; } .blush.right { right: 7px; }
+    .spark {
+      position: absolute; right: -7px; top: 5px; width: 10px; height: 10px; background: var(--ginkgo);
+      clip-path: polygon(50% 0, 62% 35%, 100% 50%, 62% 65%, 50% 100%, 38% 65%, 0 50%, 38% 35%);
+      animation: sparkle 1.4s ease-in-out infinite;
+    }
+    .headset {
+      position: absolute;
+      left: -8px;
+      right: -8px;
+      top: 5px;
+      height: 22px;
+      border-top: 3px solid #1f2724;
+      border-radius: 26px 26px 0 0;
+    }
+    .headset:before, .headset:after {
+      content: "";
+      position: absolute;
+      top: 8px;
+      width: 8px;
+      height: 16px;
+      border-radius: 6px;
+      background: linear-gradient(180deg, #263932, #20ecc4);
+      border: 2px solid #1f2724;
+    }
+    .headset:before { left: -1px; }
+    .headset:after { right: -1px; }
+    .batteryBadge {
+      position: absolute;
+      right: -10px;
+      bottom: -6px;
+      width: 19px;
+      height: 12px;
+      border: 2px solid #1f2724;
+      border-radius: 3px;
+      background: linear-gradient(90deg, #20ecc4 0 58%, #fff 58%);
+      box-shadow: 0 0 8px rgba(32,236,196,.6);
+    }
+    .batteryBadge:after {
+      content: "";
+      position: absolute;
+      right: -5px;
+      top: 3px;
+      width: 3px;
+      height: 5px;
+      background: #1f2724;
+      border-radius: 0 2px 2px 0;
+    }
+    @keyframes pandaBob {
+      0%, 100% { transform: translateY(0) rotate(-5deg); }
+      50% { transform: translateY(-3px) rotate(3deg); }
+    }
+    @keyframes sparkle {
+      0%, 100% { transform: scale(.75) rotate(0deg); opacity: .65; }
+      50% { transform: scale(1.18) rotate(28deg); opacity: 1; }
+    }
+    main { display: grid; grid-template-columns: 360px 1fr; gap: 18px; margin-top: 18px; }
+    section, .panel {
+      background: var(--paper); border: 3px solid rgba(19,33,28,.78); border-radius: 8px;
+      box-shadow: 8px 8px 0 rgba(31,138,112,.24), 0 18px 60px rgba(47, 74, 66, .13);
+      backdrop-filter: blur(12px);
+      position: relative;
+      overflow: hidden;
+    }
+    section:before, .panel:before {
+      content: "";
+      position: absolute;
+      inset: 0 0 auto 0;
+      height: 7px;
+      background: linear-gradient(90deg, var(--rose), var(--ginkgo), var(--sky), var(--jade));
+    }
+    .panel:first-child:after {
+      content: "";
+      position: absolute;
+      inset: 42px 16px 18px 16px;
+      pointer-events: none;
+      opacity: .52;
+      z-index: 0;
+      background:
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 360 430'%3E%3Cg fill='none' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='214' y='24' width='86' height='86' rx='14' fill='%23ffffff' fill-opacity='.28' stroke='%2320ecc4' stroke-width='5'/%3E%3Crect x='235' y='45' width='44' height='44' rx='8' fill='%2320ecc4' fill-opacity='.16' stroke='%231f8a70' stroke-width='4'/%3E%3Cpath d='M214 44 h-34 M214 67 h-44 M214 90 h-30 M300 44 h34 M300 67 h44 M300 90 h30 M234 24 v-28 M257 24 v-42 M280 24 v-30 M234 110 v34 M257 110 v48 M280 110 v30' stroke='%231f8a70' stroke-width='4' opacity='.64'/%3E%3Ccircle cx='170' cy='67' r='6' fill='%236cc6ff' stroke='none'/%3E%3Ccircle cx='344' cy='67' r='6' fill='%23e7b84f' stroke='none'/%3E%3Ccircle cx='257' cy='158' r='6' fill='%2320ecc4' stroke='none'/%3E%3Cpath d='M28 318 H116 V274 H188 V224 H270' stroke='%236cc6ff' stroke-width='4' opacity='.52'/%3E%3Cpath d='M40 376 H136 V346 H208 V382 H316' stroke='%2320ecc4' stroke-width='4' opacity='.48'/%3E%3Ccircle cx='116' cy='274' r='7' fill='%236cc6ff' stroke='none' opacity='.62'/%3E%3Ccircle cx='208' cy='382' r='7' fill='%2320ecc4' stroke='none' opacity='.62'/%3E%3Crect x='36' y='172' width='112' height='54' rx='10' fill='%23e7b84f' fill-opacity='.12' stroke='%23d8a930' stroke-width='4'/%3E%3Cpath d='M58 199 h66 M72 184 v30 M96 184 v30 M120 184 v30' stroke='%23d8a930' stroke-width='4' opacity='.72'/%3E%3Crect x='148' y='190' width='12' height='18' rx='3' fill='%23d8a930' opacity='.72'/%3E%3C/g%3E%3C/svg%3E"),
+        linear-gradient(90deg, transparent 0 18%, rgba(32,236,196,.18) 18% 18.4%, transparent 18.4% 52%, rgba(108,198,255,.16) 52% 52.35%, transparent 52.35% 100%),
+        linear-gradient(0deg, transparent 0 24%, rgba(32,236,196,.13) 24% 24.4%, transparent 24.4% 68%, rgba(231,184,79,.14) 68% 68.35%, transparent 68.35% 100%);
+      background-repeat: no-repeat, repeat, repeat;
+      background-size: 100% 100%, 120px 88px, 132px 96px;
+      filter: blur(.08px) saturate(1.18);
+      mask-image: linear-gradient(180deg, rgba(0,0,0,.28), rgba(0,0,0,.82) 36%, rgba(0,0,0,.34));
+    }
+    .panel:first-child {
+      background:
+        radial-gradient(circle at 78% 18%, rgba(32,236,196,.34), transparent 28%),
+        radial-gradient(circle at 18% 86%, rgba(108,198,255,.22), transparent 34%),
+        linear-gradient(135deg, rgba(14,54,64,.88), rgba(18,93,102,.66) 42%, rgba(232,255,249,.76)),
+        repeating-linear-gradient(90deg, rgba(32,236,196,.12) 0 1px, transparent 1px 22px),
+        repeating-linear-gradient(0deg, rgba(108,198,255,.1) 0 1px, transparent 1px 24px);
+      color: #08231f;
+    }
+    .panel:first-child h2,
+    .panel:first-child label {
+      color: #ecfffb;
+      text-shadow: 2px 2px 0 rgba(0,0,0,.28), 0 0 14px rgba(32,236,196,.42);
+    }
+    .panel:first-child .note,
+    .panel:first-child .status {
+      color: #264d47;
+      font-weight: 700;
+    }
+    .panel:first-child input[type=file] {
+      background: rgba(236,255,251,.88);
+      border-color: rgba(32,236,196,.85);
+      box-shadow: inset 0 0 18px rgba(32,236,196,.16);
+    }
+    .panel:nth-child(2):after {
+      content: "";
+      position: absolute;
+      inset: 44px 18px 18px 18px;
+      pointer-events: none;
+      opacity: .46;
+      z-index: 0;
+      background:
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 820 430'%3E%3Cg fill='none' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='470' y='36' width='230' height='100' rx='18' fill='%23ffffff' fill-opacity='.22' stroke='%231f8a70' stroke-width='7'/%3E%3Crect x='700' y='72' width='20' height='30' rx='5' fill='%231f8a70' fill-opacity='.62' stroke='none'/%3E%3Cpath d='M506 86 H664 M526 60 V112 M562 60 V112 M598 60 V112 M634 60 V112' stroke='%2320ecc4' stroke-width='7' opacity='.72'/%3E%3Cpath d='M116 332 H242 C310 332 312 248 374 248 C438 248 430 184 506 184 H716' stroke='%2320ecc4' stroke-width='6' opacity='.58'/%3E%3Cpath d='M108 354 H264 C336 354 348 290 408 290 C484 290 492 224 566 224 H744' stroke='%236cc6ff' stroke-width='5' opacity='.5'/%3E%3Ccircle cx='242' cy='332' r='9' fill='%2320ecc4' stroke='none' opacity='.74'/%3E%3Ccircle cx='506' cy='184' r='9' fill='%23e7b84f' stroke='none' opacity='.74'/%3E%3Ccircle cx='566' cy='224' r='8' fill='%236cc6ff' stroke='none' opacity='.68'/%3E%3Crect x='68' y='54' width='190' height='112' rx='16' fill='%23e7b84f' fill-opacity='.13' stroke='%23d8a930' stroke-width='6'/%3E%3Cpath d='M98 90 H226 M98 130 H226 M124 72 V148 M164 72 V148 M204 72 V148' stroke='%23d8a930' stroke-width='6' opacity='.72'/%3E%3Crect x='258' y='94' width='18' height='34' rx='5' fill='%23d8a930' opacity='.64'/%3E%3Cpath d='M312 82 C360 36 432 36 480 82 M308 128 C370 166 434 166 496 128' stroke='%236cc6ff' stroke-width='5' opacity='.38'/%3E%3Cpath d='M40 214 H164 V188 H254 V212 H346' stroke='%231f8a70' stroke-width='5' opacity='.42'/%3E%3Cpath d='M676 292 h42 m-21 -21 v42' stroke='%2320ecc4' stroke-width='7' opacity='.66'/%3E%3Cpath d='M714 332 h48' stroke='%23ff7aa8' stroke-width='7' opacity='.56'/%3E%3C/g%3E%3C/svg%3E"),
+        radial-gradient(circle at 68% 22%, rgba(32,236,196,.18), transparent 20%),
+        radial-gradient(circle at 22% 74%, rgba(231,184,79,.16), transparent 24%);
+      background-repeat: no-repeat, no-repeat, no-repeat;
+      background-size: 100% 100%, 420px 260px, 360px 240px;
+      background-position: center, right 20px top 10px, left 10px bottom 20px;
+      filter: blur(.06px) saturate(1.22);
+      mask-image: linear-gradient(180deg, rgba(0,0,0,.26), rgba(0,0,0,.72) 30%, rgba(0,0,0,.32));
+    }
+    .panel:nth-child(2) {
+      background:
+        radial-gradient(circle at 82% 18%, rgba(231,184,79,.25), transparent 26%),
+        radial-gradient(circle at 18% 84%, rgba(32,236,196,.26), transparent 32%),
+        linear-gradient(135deg, rgba(16,35,31,.9), rgba(28,92,72,.68) 48%, rgba(245,255,238,.8)),
+        repeating-linear-gradient(90deg, rgba(32,236,196,.08) 0 1px, transparent 1px 26px),
+        repeating-linear-gradient(0deg, rgba(231,184,79,.09) 0 1px, transparent 1px 28px);
+      color: #0b2520;
+    }
+    .panel:nth-child(2) h2 {
+      color: #f3fff2;
+      text-shadow: 2px 2px 0 rgba(0,0,0,.3), 0 0 15px rgba(32,236,196,.36);
+    }
+    .panel:nth-child(2) .metric,
+    .panel:nth-child(2) canvas,
+    .panel:nth-child(2) table {
+      background-color: rgba(255,255,255,.82);
+      box-shadow: inset 0 0 20px rgba(32,236,196,.08);
+    }
+    .panel:nth-child(2) .warning {
+      color: #6c4b00;
+      font-weight: 800;
+    }
+    .panel > * { position: relative; z-index: 1; }
+    .panel { padding: 18px; }
+    h2 { margin: 0 0 14px; font-size: 19px; text-shadow: 2px 2px 0 rgba(231,184,79,.2); font-family: var(--display-font); letter-spacing: .04em; }
+    label { display: block; font-weight: 800; margin-bottom: 8px; font-family: var(--display-font); }
+    input[type=file] {
+      width: 100%; padding: 14px; background: #fff; border: 2px dashed rgba(31,138,112,.66); border-radius: 8px;
+    }
+    .actions { display: flex; gap: 10px; margin-top: 14px; }
+    button {
+      border: 3px solid rgba(19,33,28,.82); border-radius: 8px; background: var(--jade); color: white; font-weight: 700;
+      padding: 11px 14px; cursor: pointer; min-height: 42px;
+      box-shadow: 4px 4px 0 rgba(19,33,28,.22);
+      transition: transform .16s ease, box-shadow .16s ease, filter .16s ease;
+      font-family: var(--display-font);
+    }
+    button:hover { transform: translate(-2px, -2px); box-shadow: 6px 6px 0 rgba(19,33,28,.2); filter: saturate(1.08); }
+    button.secondary { background: linear-gradient(135deg, #263932, #485bff); }
+    button:disabled { opacity: .55; cursor: wait; }
+    .note { color: var(--muted); font-size: 13px; line-height: 1.65; margin-top: 12px; }
+    .ginkgo-row { display: flex; gap: 8px; margin: 14px 0; }
+    .leaf {
+      width: 22px; height: 18px; background: var(--ginkgo); border-radius: 18px 18px 4px 18px;
+      transform: rotate(-28deg); opacity: .86;
+    }
+    .metrics { display: grid; grid-template-columns: repeat(4, minmax(120px,1fr)); gap: 10px; }
+    .metric { padding: 13px; border: 2px solid rgba(19,33,28,.18); border-radius: 8px; background: rgba(255,255,255,.72); font-family: var(--tech-font); }
+    .metric strong { display: block; font-size: 22px; margin-top: 4px; font-family: var(--mono-font); letter-spacing: .03em; }
+    .charts { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 14px; }
+    canvas { width: 100%; height: 260px; background: rgba(255,255,255,.76); border: 2px solid rgba(19,33,28,.18); border-radius: 8px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 14px; font-size: 13px; font-family: var(--tech-font); }
+    th, td { padding: 10px 8px; border-bottom: 1px solid var(--line); text-align: left; }
+    th { color: #36524a; background: rgba(231,184,79,.14); }
+    .status { min-height: 24px; color: var(--muted); line-height: 1.6; }
+    .warning { color: #8a5a00; }
+    .loadingOverlay {
+      position: fixed;
+      inset: 0;
+      z-index: 20;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      background:
+        radial-gradient(circle at 50% 45%, rgba(255,255,255,.92), rgba(232,255,250,.78) 36%, rgba(10,30,38,.22)),
+        linear-gradient(135deg, rgba(32,236,196,.24), rgba(108,198,255,.22), rgba(231,184,79,.2));
+      backdrop-filter: blur(8px);
+    }
+    .loadingOverlay.active { display: flex; }
+    .loadingCard {
+      width: min(620px, 92vw);
+      min-height: 300px;
+      border: 4px solid rgba(19,33,28,.86);
+      border-radius: 12px;
+      background:
+        linear-gradient(180deg, rgba(255,255,255,.92), rgba(245,255,252,.86)),
+        repeating-linear-gradient(90deg, rgba(32,236,196,.08) 0 2px, transparent 2px 34px);
+      box-shadow: 10px 10px 0 rgba(31,138,112,.28), 0 24px 70px rgba(19,33,28,.22);
+      position: relative;
+      overflow: hidden;
+      padding: 28px;
+      text-align: center;
+    }
+    .loadingCard:before {
+      content: "";
+      position: absolute;
+      inset: 16px;
+      border: 2px dashed rgba(31,138,112,.28);
+      border-radius: 10px;
+      pointer-events: none;
+    }
+    .runTrack {
+      height: 118px;
+      margin: 18px auto 10px;
+      position: relative;
+      overflow: hidden;
+      border-bottom: 5px solid rgba(31,138,112,.42);
+    }
+    .runTrack:before {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 14px;
+      height: 4px;
+      background: repeating-linear-gradient(90deg, rgba(32,236,196,.9) 0 28px, transparent 28px 48px);
+      animation: dashFlow .6s linear infinite;
+    }
+    .runnerPanda {
+      position: absolute;
+      left: 50%;
+      bottom: 16px;
+      width: 92px;
+      height: 76px;
+      transform: translateX(-50%);
+      animation: pandaRunBounce .38s ease-in-out infinite;
+    }
+    .runnerBody {
+      position: absolute;
+      left: 22px;
+      bottom: 0;
+      width: 52px;
+      height: 42px;
+      border: 4px solid #1f2724;
+      border-radius: 46% 46% 42% 42%;
+      background: #fff;
+      box-shadow: inset 0 -8px 0 rgba(32,236,196,.18);
+    }
+    .runnerFace {
+      position: absolute;
+      left: 19px;
+      top: 0;
+      width: 58px;
+      height: 54px;
+      border: 4px solid #1f2724;
+      border-radius: 48%;
+      background: #fff;
+      box-shadow: 3px 3px 0 rgba(255,122,168,.22);
+      animation: runnerMood 2.4s steps(4) infinite;
+    }
+    .runnerFace:before, .runnerFace:after {
+      content: "";
+      position: absolute;
+      top: -12px;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #1f2724;
+    }
+    .runnerFace:before { left: 5px; }
+    .runnerFace:after { right: 5px; }
+    .runnerEye {
+      position: absolute;
+      top: 18px;
+      width: 14px;
+      height: 16px;
+      border-radius: 50%;
+      background: #1f2724;
+    }
+    .runnerEye:after {
+      content: "";
+      position: absolute;
+      top: 3px;
+      left: 4px;
+      width: 4px;
+      height: 4px;
+      border-radius: 50%;
+      background: #fff;
+    }
+    .runnerEye.left { left: 10px; transform: rotate(18deg); }
+    .runnerEye.right { right: 10px; transform: rotate(-18deg); }
+    .runnerNose { position: absolute; left: 24px; top: 31px; width: 10px; height: 7px; border-radius: 50%; background: #1f2724; }
+    .runnerMouth {
+      position: absolute;
+      left: 25px;
+      top: 39px;
+      width: 13px;
+      height: 8px;
+      border-bottom: 3px solid #1f2724;
+      border-radius: 0 0 12px 12px;
+      animation: mouthMood 2.4s steps(4) infinite;
+    }
+    .runnerVisor {
+      position: absolute;
+      left: 7px;
+      top: 14px;
+      width: 44px;
+      height: 20px;
+      border: 2px solid #20ecc4;
+      border-radius: 14px;
+      box-shadow: 0 0 10px rgba(32,236,196,.75);
+      opacity: .82;
+    }
+    .runnerArm, .runnerLeg {
+      position: absolute;
+      background: #1f2724;
+      border-radius: 999px;
+      transform-origin: top center;
+    }
+    .runnerArm { width: 9px; height: 32px; top: 43px; animation: limbSwing .38s ease-in-out infinite; }
+    .runnerArm.left { left: 18px; }
+    .runnerArm.right { right: 14px; animation-delay: -.19s; }
+    .runnerLeg { width: 10px; height: 30px; bottom: -18px; animation: limbSwing .38s ease-in-out infinite reverse; }
+    .runnerLeg.left { left: 34px; }
+    .runnerLeg.right { right: 28px; animation-delay: -.19s; }
+    .loadingText {
+      margin: 16px 0 8px;
+      font-family: var(--display-font);
+      font-size: clamp(22px, 4vw, 34px);
+      font-weight: 900;
+      color: #17362f;
+      text-shadow: 3px 3px 0 rgba(231,184,79,.35), 0 0 18px rgba(32,236,196,.28);
+    }
+    .loadingSub {
+      margin: 0;
+      color: var(--muted);
+      font-family: var(--mono-font);
+      font-size: 13px;
+      letter-spacing: .08em;
+    }
+    @keyframes dashFlow {
+      to { background-position-x: -48px; }
+    }
+    @keyframes pandaRunBounce {
+      0%, 100% { transform: translateX(-50%) translateY(0) rotate(-2deg); }
+      50% { transform: translateX(-50%) translateY(-8px) rotate(3deg); }
+    }
+    @keyframes limbSwing {
+      0%, 100% { transform: rotate(34deg); }
+      50% { transform: rotate(-34deg); }
+    }
+    @keyframes runnerMood {
+      0% { filter: none; }
+      25% { filter: drop-shadow(0 0 5px rgba(32,236,196,.55)); }
+      50% { filter: drop-shadow(0 0 5px rgba(231,184,79,.55)); }
+      75% { filter: drop-shadow(0 0 5px rgba(255,122,168,.45)); }
+      100% { filter: none; }
+    }
+    @keyframes mouthMood {
+      0% { width: 13px; border-radius: 0 0 12px 12px; transform: rotate(0); }
+      25% { width: 9px; border-radius: 50%; transform: rotate(12deg); }
+      50% { width: 16px; border-radius: 0 0 14px 14px; transform: rotate(-8deg); }
+      75% { width: 11px; border-radius: 50%; transform: rotate(0); }
+      100% { width: 13px; border-radius: 0 0 12px 12px; transform: rotate(0); }
+    }
+    @media (max-width: 900px) {
+      header, main { grid-template-columns: 1fr; }
+      .metrics, .charts { grid-template-columns: 1fr; }
+      .school { width: fit-content; }
+    }
+  </style>
+</head>
+<body>
+  <div id="loadingOverlay" class="loadingOverlay" aria-live="polite" aria-hidden="true">
+    <div class="loadingCard">
+      <div class="runTrack">
+        <div class="runnerPanda">
+          <span class="runnerBody"></span>
+          <span class="runnerArm left"></span>
+          <span class="runnerArm right"></span>
+          <span class="runnerLeg left"></span>
+          <span class="runnerLeg right"></span>
+          <span class="runnerFace">
+            <span class="runnerVisor"></span>
+            <span class="runnerEye left"></span>
+            <span class="runnerEye right"></span>
+            <span class="runnerNose"></span>
+            <span class="runnerMouth"></span>
+          </span>
+        </div>
+      </div>
+      <p class="loadingText">再等一哈儿，数据马上出到起！</p>
+      <p class="loadingSub">LSTM ENERGY CORE IS RUNNING...</p>
+    </div>
+  </div>
+  <svg class="techOverlay" viewBox="0 0 1440 900" preserveAspectRatio="none" aria-hidden="true">
+    <defs>
+      <linearGradient id="batteryGlow" x1="0" x2="1">
+        <stop offset="0" stop-color="#20ecc4" stop-opacity=".24"/>
+        <stop offset=".55" stop-color="#6cc6ff" stop-opacity=".16"/>
+        <stop offset="1" stop-color="#e7b84f" stop-opacity=".22"/>
+      </linearGradient>
+    </defs>
+    <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M-40 160 H160 V104 H312 V206 H472" stroke="#20ecc4" stroke-width="3" opacity=".22"/>
+      <path d="M1010 92 H1160 V146 H1330 V116 H1480" stroke="#6cc6ff" stroke-width="3" opacity=".2"/>
+      <path d="M116 760 H286 V704 H462 V746 H620" stroke="#20ecc4" stroke-width="3" opacity=".18"/>
+      <path d="M874 742 H1038 V680 H1194 V716 H1450" stroke="#e7b84f" stroke-width="3" opacity=".2"/>
+      <circle cx="160" cy="104" r="8" fill="#20ecc4" opacity=".28"/>
+      <circle cx="312" cy="206" r="7" fill="#6cc6ff" opacity=".24"/>
+      <circle cx="1160" cy="146" r="8" fill="#6cc6ff" opacity=".24"/>
+      <circle cx="1194" cy="716" r="8" fill="#e7b84f" opacity=".26"/>
+    </g>
+    <g opacity=".24">
+      <rect x="70" y="438" width="130" height="64" rx="10" fill="url(#batteryGlow)" stroke="#1f8a70" stroke-width="4"/>
+      <rect x="200" y="458" width="14" height="24" rx="3" fill="#1f8a70"/>
+      <path d="M96 470 H174 M110 452 V488 M134 452 V488 M158 452 V488" stroke="#1f8a70" stroke-width="4" stroke-linecap="round"/>
+      <rect x="1215" y="320" width="138" height="68" rx="10" fill="url(#batteryGlow)" stroke="#1f8a70" stroke-width="4"/>
+      <rect x="1353" y="342" width="15" height="24" rx="3" fill="#1f8a70"/>
+      <path d="M1242 354 H1320 M1258 338 V374 M1284 338 V374 M1310 338 V374" stroke="#1f8a70" stroke-width="4" stroke-linecap="round"/>
+    </g>
+  </svg>
+  <canvas id="leavesLayer" aria-hidden="true"></canvas>
+  <svg class="landscape" viewBox="0 0 1440 420" preserveAspectRatio="none" aria-hidden="true">
+    <path d="M0 310 C180 250 260 290 390 238 C520 184 650 212 790 160 C940 105 1100 148 1440 70 L1440 420 L0 420 Z" fill="#b8d9c9"/>
+    <path d="M0 350 L130 285 L210 350 Z M980 350 L1110 218 L1240 350 Z" fill="#91b7ac"/>
+    <path d="M570 350 C590 270 666 270 686 350 Z" fill="#577c75"/>
+    <path d="M600 350 L600 255 L660 255 L660 350 Z" fill="#456962"/>
+    <path d="M610 255 C620 222 640 222 650 255 Z" fill="#456962"/>
+    <path d="M350 350 C405 248 485 248 540 350" fill="none" stroke="#456962" stroke-width="18"/>
+    <path d="M0 350 H1440 V420 H0 Z" fill="#d8c27a"/>
+  </svg>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>混动汽车磷酸铁锂电池 SOC / SOH 预测</h1>
+        <p class="tagline">面向SOC和SOH预测的MVP：请上传XLSX,CSV或MAT文件形式数据</p>
+      </div>
+      <div class="school"><span class="panda"><span class="headset"></span><span class="visor"></span><span class="eye left"></span><span class="eye right"></span><span class="nose"></span><span class="mouth"></span><span class="blush left"></span><span class="blush right"></span><span class="spark"></span><span class="batteryBadge"></span></span>泥电新能源弱智实验平台</div>
+    </header>
+    <main>
+      <section class="panel">
+        <h2>数据接入</h2>
+        <form id="uploadForm">
+          <label for="files">上传电池实验文件</label>
+          <input id="files" name="files" type="file" multiple accept=".xlsx,.xls,.xlsm,.csv,.mat" />
+          <div class="actions">
+            <button id="runUpload" type="submit">上传并训练</button>
+            <button id="runDefault" class="secondary" type="button">使用 LFP 样例</button>
+          </div>
+        </form>
+        <div class="ginkgo-row"><i class="leaf"></i><i class="leaf"></i><i class="leaf"></i><i class="leaf"></i></div>
+        <p class="note">文件名包含类似 <b>50SOC</b> 时会自动作为 SOC 标签。SOH 在当前样例中使用容量代理标签；真实比赛版建议加入循环容量、内阻或标定健康度数据。</p>
+        <p id="status" class="status">准备就绪。</p>
+      </section>
+      <section class="panel">
+        <h2>预测看板</h2>
+        <div class="metrics">
+          <div class="metric">训练窗口<strong id="mSamples">--</strong></div>
+          <div class="metric">最终损失<strong id="mLoss">--</strong></div>
+          <div class="metric">平均 SOC<strong id="mSoc">--</strong></div>
+          <div class="metric">平均 SOH<strong id="mSoh">--</strong></div>
+        </div>
+        <div class="charts">
+          <canvas id="traceChart" width="640" height="300"></canvas>
+          <canvas id="predChart" width="640" height="300"></canvas>
+        </div>
+        <div id="sohNote" class="note warning"></div>
+        <table>
+          <thead><tr><th>文件</th><th>行数</th><th>SOC 标签</th><th>SOC 预测</th><th>SOH 预测</th><th>电压范围</th><th>温度范围</th></tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </section>
+    </main>
+  </div>
+  <script>
+    const leavesCanvas = document.getElementById('leavesLayer');
+    const leavesCtx = leavesCanvas.getContext('2d');
+    let leaves = [];
+    function resizeLeaves() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      leavesCanvas.width = Math.floor(window.innerWidth * dpr);
+      leavesCanvas.height = Math.floor(window.innerHeight * dpr);
+      leavesCanvas.style.width = window.innerWidth + 'px';
+      leavesCanvas.style.height = window.innerHeight + 'px';
+      leavesCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const target = Math.min(80, Math.max(34, Math.floor(window.innerWidth / 18)));
+      leaves = Array.from({ length: target }, (_, i) => makeLeaf(i, true));
+    }
+    function makeLeaf(i, scatter = false) {
+      return {
+        x: scatter ? Math.random() * window.innerWidth : -40 - Math.random() * 120,
+        y: scatter ? Math.random() * window.innerHeight : -40 - Math.random() * 180,
+        size: 10 + Math.random() * 16,
+        speed: .45 + Math.random() * 1.25,
+        drift: .45 + Math.random() * 1.6,
+        spin: Math.random() * Math.PI * 2,
+        spinSpeed: .012 + Math.random() * .036,
+        hue: 42 + Math.random() * 18,
+        alpha: .45 + Math.random() * .45,
+        phase: Math.random() * Math.PI * 2
+      };
+    }
+    function drawLeaf(leaf) {
+      leavesCtx.save();
+      leavesCtx.translate(leaf.x, leaf.y);
+      leavesCtx.rotate(leaf.spin);
+      leavesCtx.globalAlpha = leaf.alpha;
+      const gradient = leavesCtx.createLinearGradient(-leaf.size, -leaf.size, leaf.size, leaf.size);
+      gradient.addColorStop(0, `hsl(${leaf.hue}, 92%, 72%)`);
+      gradient.addColorStop(1, `hsl(${leaf.hue - 10}, 84%, 48%)`);
+      leavesCtx.fillStyle = gradient;
+      leavesCtx.strokeStyle = 'rgba(122, 91, 18, .34)';
+      leavesCtx.lineWidth = 1;
+      leavesCtx.beginPath();
+      leavesCtx.moveTo(0, leaf.size * .7);
+      leavesCtx.bezierCurveTo(-leaf.size * 1.12, leaf.size * .12, -leaf.size * .82, -leaf.size * .82, 0, -leaf.size * .2);
+      leavesCtx.bezierCurveTo(leaf.size * .82, -leaf.size * .82, leaf.size * 1.12, leaf.size * .12, 0, leaf.size * .7);
+      leavesCtx.fill();
+      leavesCtx.stroke();
+      leavesCtx.beginPath();
+      leavesCtx.moveTo(0, leaf.size * .72);
+      leavesCtx.lineTo(0, -leaf.size * .16);
+      leavesCtx.stroke();
+      leavesCtx.restore();
+    }
+    function animateLeaves() {
+      leavesCtx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+      leaves.forEach((leaf, i) => {
+        leaf.phase += .018;
+        leaf.x += leaf.drift + Math.sin(leaf.phase) * .55;
+        leaf.y += leaf.speed;
+        leaf.spin += leaf.spinSpeed;
+        if (leaf.y > window.innerHeight + 60 || leaf.x > window.innerWidth + 80) {
+          leaves[i] = makeLeaf(i);
+        } else {
+          drawLeaf(leaf);
+        }
+      });
+      requestAnimationFrame(animateLeaves);
+    }
+    window.addEventListener('resize', resizeLeaves);
+    resizeLeaves();
+    animateLeaves();
+
+    const statusEl = document.getElementById('status');
+    const rowsEl = document.getElementById('rows');
+    const loadingOverlay = document.getElementById('loadingOverlay');
+    const fmt = (v, d=2) => v === null || v === undefined || Number.isNaN(v) ? '--' : Number(v).toFixed(d);
+
+    function setLoading(active) {
+      loadingOverlay.classList.toggle('active', active);
+      loadingOverlay.setAttribute('aria-hidden', active ? 'false' : 'true');
+    }
+
+    async function run(url, options) {
+      statusEl.textContent = '正在解析数据并训练 LSTM，请稍候...';
+      setLoading(true);
+      document.querySelectorAll('button').forEach(b => b.disabled = true);
+      try {
+        const res = await fetch(url, options);
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || '请求失败');
+        render(data);
+        statusEl.textContent = '训练完成，已刷新预测结果。';
+      } catch (err) {
+        statusEl.textContent = '处理失败：' + err.message;
+      } finally {
+        setLoading(false);
+        document.querySelectorAll('button').forEach(b => b.disabled = false);
+      }
+    }
+
+    document.getElementById('uploadForm').addEventListener('submit', (event) => {
+      event.preventDefault();
+      const fd = new FormData(event.currentTarget);
+      run('/api/predict', { method: 'POST', body: fd });
+    });
+    document.getElementById('runDefault').addEventListener('click', () => run('/api/default', { method: 'POST' }));
+
+    function render(data) {
+      const preds = data.predictions || [];
+      document.getElementById('mSamples').textContent = data.samples || '--';
+      document.getElementById('mLoss').textContent = data.loss?.length ? fmt(data.loss[data.loss.length - 1], 4) : '--';
+      const socs = preds.map(p => p.soc_pred).filter(v => v != null);
+      const sohs = preds.map(p => p.soh_pred).filter(v => v != null);
+      document.getElementById('mSoc').textContent = socs.length ? fmt(avg(socs), 1) + '%' : '--';
+      document.getElementById('mSoh').textContent = sohs.length ? fmt(avg(sohs), 1) + '%' : '--';
+      document.getElementById('sohNote').textContent = data.soh_note || '';
+      rowsEl.innerHTML = preds.map(p => `<tr>
+        <td>${escapeHtml(p.name)}</td><td>${p.rows}</td><td>${fmt(p.soc_label, 1)}%</td>
+        <td>${fmt(p.soc_pred, 1)}%</td><td>${fmt(p.soh_pred, 1)}%</td>
+        <td>${fmt(p.voltage_min, 3)} - ${fmt(p.voltage_max, 3)} V</td>
+        <td>${fmt(p.temp_min, 1)} - ${fmt(p.temp_max, 1)} C</td>
+      </tr>`).join('');
+      drawTrace(preds[0]);
+      drawPreds(preds);
+    }
+    function avg(arr) { return arr.reduce((a,b) => a + b, 0) / arr.length; }
+    function escapeHtml(s) { return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+    function drawAxes(ctx, w, h, title) {
+      ctx.clearRect(0,0,w,h);
+      ctx.fillStyle = '#fbfffb';
+      ctx.fillRect(0,0,w,h);
+      ctx.strokeStyle = 'rgba(19,33,28,.14)';
+      ctx.lineWidth = 1;
+      for (let i=1;i<5;i++) { ctx.beginPath(); ctx.moveTo(46, i*h/5); ctx.lineTo(w-16, i*h/5); ctx.stroke(); }
+      ctx.fillStyle = '#13211c';
+      ctx.font = '16px Microsoft YaHei, Arial';
+      ctx.fillText(title, 16, 24);
+    }
+    function line(ctx, values, color, min, max, w, h) {
+      ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.beginPath();
+      values.forEach((v, i) => {
+        const x = 48 + i * (w - 68) / Math.max(1, values.length - 1);
+        const y = h - 34 - ((v - min) / Math.max(1e-6, max - min)) * (h - 72);
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+    }
+    function drawTrace(item) {
+      const canvas = document.getElementById('traceChart'), ctx = canvas.getContext('2d'), w = canvas.width, h = canvas.height;
+      drawAxes(ctx, w, h, item ? '电压 / 温度序列：' + item.name.slice(0, 30) : '电压 / 温度序列');
+      if (!item) return;
+      const voltage = item.series.voltage_v, temp = item.series.temperature_c;
+      line(ctx, voltage, '#1f8a70', Math.min(...voltage), Math.max(...voltage), w, h);
+      line(ctx, temp, '#d79a22', Math.min(...temp), Math.max(...temp), w, h);
+      ctx.fillStyle = '#1f8a70'; ctx.fillText('电压', 50, h - 12);
+      ctx.fillStyle = '#d79a22'; ctx.fillText('温度', 104, h - 12);
+    }
+    function drawPreds(preds) {
+      const canvas = document.getElementById('predChart'), ctx = canvas.getContext('2d'), w = canvas.width, h = canvas.height;
+      drawAxes(ctx, w, h, 'SOC / SOH 预测对比');
+      if (!preds.length) return;
+      const bw = Math.max(14, (w - 90) / preds.length / 3);
+      preds.forEach((p, i) => {
+        const x = 58 + i * (w - 90) / preds.length;
+        const socH = (p.soc_pred || 0) / 100 * (h - 78);
+        const sohH = (p.soh_pred || 0) / 110 * (h - 78);
+        ctx.fillStyle = '#1f8a70'; ctx.fillRect(x, h - 34 - socH, bw, socH);
+        ctx.fillStyle = '#e7b84f'; ctx.fillRect(x + bw + 3, h - 34 - sohH, bw, sohH);
+      });
+      ctx.fillStyle = '#1f8a70'; ctx.fillText('SOC', 50, h - 12);
+      ctx.fillStyle = '#b27a11'; ctx.fillText('SOH', 104, h - 12);
+    }
+  </script>
+</body>
+</html>"""
+
+
+class Handler(BaseHTTPRequestHandler):
+    def _send_json(self, payload: dict[str, Any], status: int = 200) -> None:
+        data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_GET(self) -> None:
+        if self.path == "/" or self.path.startswith("/?"):
+            data = HTML.encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+            return
+        self.send_error(404)
+
+    def do_POST(self) -> None:
+        try:
+            if self.path == "/api/default":
+                existing = [p for p in DEFAULT_FILES if Path(p).exists()]
+                if not existing:
+                    raise ValueError("没有找到默认 LFP 样例文件。")
+                self._send_json(run_pipeline(existing))
+                return
+            if self.path == "/api/predict":
+                form = cgi.FieldStorage(fp=self.rfile, headers=self.headers, environ={"REQUEST_METHOD": "POST"})
+                fields = form["files"] if "files" in form else []
+                if not isinstance(fields, list):
+                    fields = [fields]
+                saved: list[str] = []
+                temp_dir = Path(tempfile.mkdtemp(prefix="lfp_mvp_"))
+                for field in fields:
+                    if not getattr(field, "filename", ""):
+                        continue
+                    suffix = Path(field.filename).suffix
+                    target = temp_dir / (Path(field.filename).stem[:80] + suffix)
+                    with target.open("wb") as fh:
+                        fh.write(field.file.read())
+                    saved.append(str(target))
+                if not saved:
+                    raise ValueError("请至少上传一个 XLSX、CSV 或 MAT 文件。")
+                self._send_json(run_pipeline(saved))
+                return
+            self.send_error(404)
+        except Exception as exc:
+            self._send_json({"error": str(exc)}, status=400)
+
+
+def main() -> None:
+    port = int(os.environ.get("PORT", "8000"))
+    server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    print(f"磷酸铁锂 SOC/SOH MVP 已启动：http://127.0.0.1:{port}")
+    server.serve_forever()
+
+
+if __name__ == "__main__":
+    main()
