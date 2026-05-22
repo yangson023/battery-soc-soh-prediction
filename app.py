@@ -18,6 +18,14 @@ import pandas as pd
 
 
 DEFAULT_FILES = [
+    r"C:\Users\Lenovo\Desktop\battery_dataset_collection\NASA_Battery_Dataset\B0005.mat",
+    r"C:\Users\Lenovo\Desktop\battery_dataset_collection\NASA_Battery_Dataset\B0006.mat",
+    r"C:\Users\Lenovo\Desktop\battery_dataset_collection\NASA_Battery_Dataset\B0007.mat",
+    r"C:\Users\Lenovo\Desktop\battery_dataset_collection\NASA_Battery_Dataset\B0018.mat",
+    r"C:\Users\Lenovo\Downloads\COS_0.1A_Charge.mat",
+    r"C:\Users\Lenovo\Downloads\COS_0.1A_Discharge.mat",
+    r"C:\Users\Lenovo\Downloads\COS_0.05A_Charge.mat",
+    r"C:\Users\Lenovo\Downloads\COS_0.05A_Discharge.mat",
     r"C:\Users\Lenovo\Desktop\battery_dataset_collection\Mechanically Induced Thermal Runaway for Li-ion Batteries\excel\LFP_15Ah_0SOC_MAX.xlsx",
     r"C:\Users\Lenovo\Desktop\battery_dataset_collection\Mechanically Induced Thermal Runaway for Li-ion Batteries\excel\OE-LFP10Ah-20SOC.xlsx",
     r"C:\Users\Lenovo\Desktop\battery_dataset_collection\Mechanically Induced Thermal Runaway for Li-ion Batteries\excel\OE-LFP10Ah-40SOC-cell7.xlsx",
@@ -42,6 +50,9 @@ class BatteryRecord:
     soc: float | None
     soh: float | None
     capacity_ah: float | None
+
+
+NASA_FILES = {"B0005.mat", "B0006.mat", "B0007.mat", "B0018.mat"}
 
 
 class NumpyLSTMRegressor:
@@ -409,13 +420,19 @@ def read_mat_table(path: str) -> pd.DataFrame:
         if table is not None:
             break
     if table is None:
-        numeric_arrays = []
+        named_arrays: dict[str, np.ndarray] = {}
+        for root in search_roots:
+            collect_named_numeric_arrays(root, named_arrays)
+        named_arrays = {name: arr.reshape(-1) for name, arr in named_arrays.items() if arr.size >= 10}
+        if named_arrays:
+            return normalize_columns(pd.DataFrame(named_arrays))
+        numeric_arrays: list[np.ndarray] = []
         for root in search_roots:
             collect_numeric_arrays(root, numeric_arrays)
-        numeric_arrays = [arr.reshape(-1) for arr in numeric_arrays if arr.size >= 10]
-        if not numeric_arrays:
+        usable_arrays = [arr.reshape(-1) for arr in numeric_arrays if arr.size >= 10]
+        if not usable_arrays:
             raise ValueError("MAT file does not contain a readable numeric table.")
-        data = {f"x{i + 1}": arr for i, arr in enumerate(numeric_arrays[:5])}
+        data = {f"x{i + 1}": arr for i, arr in enumerate(usable_arrays[:5])}
         return normalize_columns(pd.DataFrame(data))
     data_values = table["values"][2]["values"]
     name_values = table["values"][7]["values"]
@@ -437,6 +454,168 @@ def collect_numeric_arrays(obj: dict[str, Any], out: list[np.ndarray]) -> None:
         for child in obj.get(key, []):
             if isinstance(child, dict):
                 collect_numeric_arrays(child, out)
+
+
+def collect_named_numeric_arrays(obj: dict[str, Any], out: dict[str, np.ndarray]) -> None:
+    if obj.get("kind") == "numeric" and obj.get("name"):
+        out[str(obj["name"])] = obj["array"]
+    for key in ("values", "children"):
+        for child in obj.get(key, []):
+            if isinstance(child, dict):
+                collect_named_numeric_arrays(child, out)
+
+
+def struct_field_names(obj: dict[str, Any]) -> list[str]:
+    for child in obj.get("children", []):
+        if child.get("kind") == "raw" and child.get("dtype") == 1:
+            raw = child.get("data", b"")
+            return [part.decode("utf-8", "replace") for part in raw.split(b"\x00") if part]
+    return []
+
+
+def struct_entries(obj: dict[str, Any]) -> list[dict[str, Any]]:
+    names = struct_field_names(obj)
+    if not names:
+        return []
+    values = [child for child in obj.get("children", [])[2:]]
+    nfields = len(names)
+    if nfields == 0:
+        return []
+    entries = []
+    for start in range(0, len(values), nfields):
+        chunk = values[start : start + nfields]
+        if len(chunk) == nfields:
+            entries.append(dict(zip(names, chunk)))
+    return entries
+
+
+def find_struct_by_name(obj: dict[str, Any], name: str) -> dict[str, Any] | None:
+    if obj.get("kind") == "struct" and obj.get("name") == name:
+        return obj
+    for key in ("values", "children"):
+        for child in obj.get(key, []):
+            if isinstance(child, dict):
+                found = find_struct_by_name(child, name)
+                if found is not None:
+                    return found
+    return None
+
+
+def numeric_array(item: dict[str, Any] | None) -> np.ndarray | None:
+    if isinstance(item, dict) and item.get("kind") == "numeric":
+        return item["array"].reshape(-1, order="F").astype(float)
+    return None
+
+
+def text_value(item: dict[str, Any] | None) -> str:
+    if isinstance(item, dict) and item.get("kind") == "char":
+        return str(item.get("text", ""))
+    return ""
+
+
+def lfp_relevant_slice(voltage: np.ndarray) -> tuple[np.ndarray, float]:
+    if voltage.size == 0:
+        return np.array([], dtype=bool), 0.0
+    # LFP cells spend useful SOC-estimation time around the flat 3.0-3.45 V plateau.
+    mask = (voltage >= 2.65) & (voltage <= 3.65)
+    plateau = (voltage >= 3.0) & (voltage <= 3.45)
+    score = float(np.mean(plateau)) if voltage.size else 0.0
+    return mask, score
+
+
+def nasa_records_from_mat(path: str) -> list[BatteryRecord]:
+    raw = Path(path).read_bytes()
+    roots = mat_top_matrices(raw)
+    stem = Path(path).stem
+    root = find_struct_by_name({"kind": "root", "children": roots}, stem)
+    if root is None:
+        return []
+    root_entries = struct_entries(root)
+    cycle_struct = None
+    for entry in root_entries:
+        if "cycle" in entry:
+            cycle_struct = entry["cycle"]
+            break
+    if cycle_struct is None:
+        for child in root.get("children", []):
+            if isinstance(child, dict) and child.get("kind") == "struct":
+                cycle_struct = child
+                break
+    if cycle_struct is None:
+        return []
+    records: list[BatteryRecord] = []
+    nominal_capacity = 2.0
+    discharge_count = 0
+    for cycle_index, cycle in enumerate(struct_entries(cycle_struct), start=1):
+        mode = text_value(cycle.get("type")).lower()
+        if mode not in {"discharge", "charge"}:
+            continue
+        data_struct = cycle.get("data")
+        if not isinstance(data_struct, dict):
+            continue
+        data_entries = struct_entries(data_struct)
+        if not data_entries:
+            continue
+        data = data_entries[0]
+        voltage = numeric_array(data.get("Voltage_measured"))
+        current = numeric_array(data.get("Current_measured"))
+        temp = numeric_array(data.get("Temperature_measured"))
+        time = numeric_array(data.get("Time"))
+        capacity_arr = numeric_array(data.get("Capacity"))
+        if voltage is None or current is None or time is None or len(voltage) < 28:
+            continue
+        mask, lfp_score = lfp_relevant_slice(voltage)
+        if mode == "charge":
+            # NASA charge cycles are mostly 4.2 V chemistry behavior; keep only strong LFP-like cases.
+            if lfp_score < 0.55:
+                continue
+        else:
+            if np.sum(mask) < 28:
+                continue
+        if mode == "discharge":
+            discharge_count += 1
+        idx = np.where(mask)[0] if np.sum(mask) >= 28 else np.arange(len(voltage))
+        voltage = voltage[idx]
+        current = current[idx]
+        time = time[idx] - float(time[idx][0])
+        temp = temp[idx] if temp is not None and len(temp) >= np.max(idx) + 1 else np.full_like(voltage, 25.0)
+        q = np.abs(np.cumsum(np.gradient(time) * current) / 3600.0)
+        if q.max() - q.min() < 1e-9:
+            q = np.linspace(0, float(capacity_arr[0]) if capacity_arr is not None and len(capacity_arr) else nominal_capacity, len(voltage))
+        df = pd.DataFrame(
+            {
+                "time_s": time,
+                "current_a": current,
+                "voltage_v": voltage,
+                "temperature_c": temp,
+                "charge_ah": q,
+            }
+        )
+        df.attrs["operation_mode"] = mode
+        capacity = float(capacity_arr[0]) if capacity_arr is not None and len(capacity_arr) else nominal_capacity
+        soh = float(np.clip(capacity / nominal_capacity * 100.0, 0, 120)) if mode == "discharge" else None
+        name = f"{stem}_{mode}_cycle{cycle_index:03d}"
+        records.append(BatteryRecord(name, df, None, soh, nominal_capacity))
+    if len(records) <= 32:
+        return records
+    sample_idx = sorted(set(np.linspace(0, len(records) - 1, 32).astype(int).tolist()))
+    return [records[i] for i in sample_idx]
+
+
+def enrich_from_filename(data: pd.DataFrame, name: str) -> pd.DataFrame:
+    enriched = data.copy()
+    lower_name = name.lower()
+    if "discharge" in lower_name:
+        enriched.attrs["operation_mode"] = "discharge"
+    elif "charge" in lower_name:
+        enriched.attrs["operation_mode"] = "charge"
+    current_span = float(enriched["current_a"].max() - enriched["current_a"].min()) if len(enriched) else 0.0
+    amp_match = re.search(r"(\d+(?:\.\d+)?)A", name, flags=re.IGNORECASE)
+    if current_span < 1e-9 and amp_match:
+        amp = float(amp_match.group(1))
+        direction = -1.0 if enriched.attrs.get("operation_mode") == "discharge" else 1.0
+        enriched["current_a"] = direction * amp
+    return enriched
 
 
 def read_table(path: str) -> pd.DataFrame:
@@ -462,8 +641,14 @@ def read_table(path: str) -> pd.DataFrame:
 def load_records(paths: list[str]) -> list[BatteryRecord]:
     records: list[BatteryRecord] = []
     for path in paths:
+        if Path(path).name in NASA_FILES:
+            nasa_records = nasa_records_from_mat(path)
+            if nasa_records:
+                records.extend(nasa_records)
+                continue
         data = read_table(path)
         name = Path(path).name
+        data = enrich_from_filename(data, name)
         capacity = infer_capacity_ah(name)
         soh = infer_soh(name, capacity)
         if soh is None:
@@ -499,7 +684,16 @@ def charge_based_soc_series(data: pd.DataFrame) -> np.ndarray | None:
         return None
     normalized = (q - np.nanmin(q)) / q_span * 100.0
     corr = np.corrcoef(q, v)[0, 1] if np.nanstd(v) > 1e-9 and np.nanstd(q) > 1e-9 else 0.0
-    soc = normalized if corr >= 0 else 100.0 - normalized
+    current_mean = float(np.nanmean(data["current_a"].to_numpy(dtype=float))) if "current_a" in data else 0.0
+    mode = data.attrs.get("operation_mode")
+    if mode == "charge":
+        soc = normalized
+    elif mode == "discharge":
+        soc = 100.0 - normalized
+    elif abs(corr) > 1e-9:
+        soc = normalized if corr >= 0 else 100.0 - normalized
+    else:
+        soc = 100.0 - normalized if current_mean < 0 else normalized
     return np.clip(soc, 0, 100)
 
 
@@ -605,7 +799,7 @@ def run_pipeline(paths: list[str]) -> dict[str, Any]:
             soh_pred = float(np.clip(apply_linear_calibration(avg[1] * 100.0, soh_cal), 0, 120))
             soc_curve = charge_based_soc_series(record.data)
             if record.soc is None and soc_curve is not None:
-                soc_pred = float(np.clip(0.45 * soc_pred + 0.55 * float(soc_curve[-1]), 0, 100))
+                soc_pred = float(np.clip(0.05 * soc_pred + 0.95 * float(soc_curve[-1]), 0, 100))
             charge_soh = estimate_soh_from_charge(record.data, record.capacity_ah)
             if record.soh is None and charge_soh is not None:
                 soh_pred = float(np.clip(charge_soh, 0, 120))
