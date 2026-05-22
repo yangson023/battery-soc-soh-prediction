@@ -3,6 +3,7 @@ from __future__ import annotations
 import cgi
 import json
 import math
+import mimetypes
 import os
 import re
 import struct
@@ -27,6 +28,8 @@ DEFAULT_FILES = [
 ]
 
 FEATURES = ["time_s", "current_a", "voltage_v", "temperature_c", "charge_ah"]
+ROOT_DIR = Path(__file__).resolve().parent
+ASSET_DIR = ROOT_DIR / "assets"
 
 
 @dataclass
@@ -812,6 +815,268 @@ HTML = r"""<!doctype html>
       0%, 100% { transform: scale(.75) rotate(0deg); opacity: .65; }
       50% { transform: scale(1.18) rotate(28deg); opacity: 1; }
     }
+    .operatorMascot {
+      width: 98px;
+      height: 98px;
+      position: relative;
+      flex: 0 0 auto;
+      animation: mascotFloat 3.1s ease-in-out infinite;
+    }
+    .operatorMascot img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      border-radius: 24px;
+      display: block;
+      filter: drop-shadow(4px 5px 0 rgba(255,255,255,.78)) drop-shadow(0 0 16px rgba(108,198,255,.55)) saturate(1.12);
+    }
+    .operatorMascot:before {
+      content: "";
+      position: absolute;
+      inset: 4px;
+      border-radius: 50%;
+      border: 2px solid rgba(108,198,255,.72);
+      border-left-color: transparent;
+      border-bottom-color: rgba(32,236,196,.85);
+      filter: drop-shadow(0 0 10px rgba(108,198,255,.85));
+      animation: mascotOrbit 2s linear infinite;
+      pointer-events: none;
+    }
+    .operatorMascot .expr {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      animation: expressionCycle 6s steps(3) infinite;
+    }
+    .operatorMascot .expr:before,
+    .operatorMascot .expr:after {
+      content: "";
+      position: absolute;
+      top: 43px;
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      opacity: 0;
+    }
+    .operatorMascot .expr:before { left: 34px; }
+    .operatorMascot .expr:after { right: 31px; }
+    .operatorMascot .sleepBubble {
+      position: absolute;
+      left: 52px;
+      top: 55px;
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      background: rgba(210,249,255,.9);
+      border: 2px solid rgba(108,198,255,.75);
+      box-shadow: 0 0 12px rgba(108,198,255,.65);
+      opacity: 0;
+      animation: sleepBubble 6s infinite;
+    }
+    .happySmile {
+      position: absolute;
+      left: 43px;
+      top: 60px;
+      width: 28px;
+      height: 15px;
+      border-bottom: 4px solid #1f2724;
+      border-radius: 0 0 24px 24px;
+      opacity: 0;
+      animation: happyFace 6s infinite;
+    }
+    .sleepMark {
+      position: absolute;
+      left: 31px;
+      top: 43px;
+      width: 38px;
+      height: 10px;
+      opacity: 0;
+      animation: sleepyFace 6s infinite;
+    }
+    .sleepMark:before, .sleepMark:after {
+      content: "";
+      position: absolute;
+      width: 16px;
+      height: 3px;
+      border-radius: 99px;
+      background: #1f2724;
+      transform: rotate(8deg);
+    }
+    .sleepMark:before { left: 0; }
+    .sleepMark:after { right: 0; transform: rotate(-8deg); }
+    .confusedEyes {
+      position: absolute;
+      left: 30px;
+      top: 38px;
+      width: 48px;
+      height: 24px;
+      opacity: 0;
+      animation: confusedFace 6s infinite;
+    }
+    .confusedEyes:before, .confusedEyes:after {
+      content: "";
+      position: absolute;
+      width: 18px;
+      height: 18px;
+      border: 3px solid #1f2724;
+      border-left-color: transparent;
+      border-radius: 50%;
+      animation: tinySpin .55s linear infinite;
+      background: rgba(255,255,255,.78);
+    }
+    .confusedEyes:before { left: 0; }
+    .confusedEyes:after { right: 0; animation-direction: reverse; }
+    .operatorMascot .moodText {
+      position: absolute;
+      right: -12px;
+      top: -8px;
+      min-width: 42px;
+      padding: 2px 6px;
+      border: 2px solid #1f2724;
+      border-radius: 999px;
+      background: #fff9d9;
+      font-family: var(--display-font);
+      font-size: 12px;
+      font-weight: 900;
+      color: #17362f;
+      box-shadow: 2px 2px 0 rgba(231,184,79,.38);
+      animation: moodLabel 6s steps(3) infinite;
+    }
+    .operatorMascot .moodText:after { content: "嘿嘿"; }
+    .operatorMascot .miniPulse {
+      position: absolute;
+      right: -4px;
+      bottom: 13px;
+      width: 20px;
+      height: 12px;
+      border: 2px solid #1f2724;
+      border-radius: 4px;
+      background: linear-gradient(90deg, #20ecc4 0 64%, rgba(255,255,255,.92) 64%);
+      box-shadow: 0 0 10px rgba(32,236,196,.78);
+      animation: batteryPulse 1.2s ease-in-out infinite;
+    }
+    .operatorMascot .sparkBit {
+      position: absolute;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #6cc6ff;
+      box-shadow: 0 0 10px #6cc6ff;
+      animation: sparkDrift 1.6s ease-in-out infinite;
+    }
+    .operatorMascot .sparkBit.one { left: 4px; top: 18px; }
+    .operatorMascot .sparkBit.two { right: 8px; top: 7px; animation-delay: -.55s; background: #20ecc4; box-shadow: 0 0 10px #20ecc4; }
+    .operatorMascot .sparkBit.three { left: 20px; bottom: 6px; animation-delay: -1.05s; background: #e7b84f; box-shadow: 0 0 10px #e7b84f; }
+    .blockRunner {
+      position: absolute;
+      left: 50%;
+      bottom: 9px;
+      width: 132px;
+      height: 132px;
+      transform: translateX(-50%);
+      animation: blockRun .48s cubic-bezier(.42,0,.58,1) infinite;
+    }
+    .blockRunner img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+      filter: drop-shadow(0 10px 0 rgba(19,33,28,.16)) drop-shadow(0 0 20px rgba(108,198,255,.5));
+    }
+    .blockRunner:before {
+      content: "";
+      position: absolute;
+      inset: 11px;
+      border: 2px solid rgba(108,198,255,.72);
+      border-left-color: transparent;
+      border-radius: 50%;
+      animation: mascotOrbit 1.35s linear infinite;
+      filter: drop-shadow(0 0 10px rgba(108,198,255,.75));
+    }
+    .blockRunner:after {
+      content: "";
+      position: absolute;
+      left: 18px;
+      right: 18px;
+      bottom: 6px;
+      height: 8px;
+      border-radius: 50%;
+      background: rgba(19,33,28,.18);
+      filter: blur(2px);
+      animation: shadowPulse .48s ease-in-out infinite;
+    }
+    .progressShell {
+      width: min(430px, 84vw);
+      height: 22px;
+      margin: 10px auto 0;
+      border: 3px solid #1f2724;
+      border-radius: 999px;
+      overflow: hidden;
+      background: rgba(255,255,255,.75);
+      box-shadow: inset 0 0 12px rgba(9,35,44,.16);
+    }
+    .progressBar {
+      width: 0%;
+      height: 100%;
+      background: linear-gradient(90deg, #20ecc4, #6cc6ff, #e7b84f);
+      box-shadow: 0 0 14px rgba(32,236,196,.8);
+      transition: width .28s ease;
+    }
+    .progressText {
+      margin: 8px 0 0;
+      font-family: var(--mono-font);
+      font-weight: 900;
+      color: #17362f;
+      letter-spacing: .08em;
+    }
+    @keyframes mascotFloat {
+      0%, 100% { transform: translateY(0) rotate(-2deg) scale(1); }
+      50% { transform: translateY(-5px) rotate(2deg) scale(1.03); }
+    }
+    @keyframes mascotOrbit { to { transform: rotate(360deg); } }
+    @keyframes batteryPulse {
+      0%, 100% { filter: brightness(1); transform: scale(1); }
+      50% { filter: brightness(1.35); transform: scale(1.08); }
+    }
+    @keyframes sparkDrift {
+      0%, 100% { transform: translate(0,0) scale(.78); opacity: .45; }
+      50% { transform: translate(5px,-7px) scale(1.18); opacity: 1; }
+    }
+    @keyframes expressionCycle {
+      0%, 32% { box-shadow: inset 0 -12px 0 rgba(255,255,255,0); }
+      33%, 65% { box-shadow: inset 0 0 0 rgba(255,255,255,0); }
+      66%, 100% { box-shadow: inset 0 0 0 rgba(255,255,255,0); }
+    }
+    @keyframes sleepBubble {
+      0%, 32%, 66%, 100% { opacity: 0; transform: scale(.5) translate(0,0); }
+      38%, 58% { opacity: 1; transform: scale(1.2) translate(5px,-7px); }
+    }
+    @keyframes happyFace {
+      0%, 30% { opacity: 1; transform: translateY(0) scale(1); }
+      33%, 100% { opacity: 0; transform: translateY(3px) scale(.9); }
+    }
+    @keyframes sleepyFace {
+      0%, 32%, 66%, 100% { opacity: 0; }
+      36%, 60% { opacity: 1; }
+    }
+    @keyframes confusedFace {
+      0%, 64% { opacity: 0; }
+      68%, 96% { opacity: 1; }
+      100% { opacity: 0; }
+    }
+    @keyframes tinySpin {
+      to { transform: rotate(360deg); }
+    }
+    @keyframes blockRun {
+      0%, 100% { transform: translateX(-50%) translateY(0) rotate(-5deg) scaleX(1.04); }
+      25% { transform: translateX(-44%) translateY(-12px) rotate(7deg) scaleX(.98); }
+      50% { transform: translateX(-50%) translateY(-4px) rotate(0deg) scaleX(1.04); }
+      75% { transform: translateX(-56%) translateY(-13px) rotate(-7deg) scaleX(.98); }
+    }
+    @keyframes shadowPulse {
+      0%, 100% { transform: scaleX(1); opacity: .22; }
+      50% { transform: scaleX(.72); opacity: .11; }
+    }
     main { display: grid; grid-template-columns: 360px 1fr; gap: 18px; margin-top: 18px; }
     section, .panel {
       background: var(--paper); border: 3px solid rgba(19,33,28,.78); border-radius: 8px;
@@ -978,7 +1243,7 @@ HTML = r"""<!doctype html>
       pointer-events: none;
     }
     .runTrack {
-      height: 118px;
+      height: 148px;
       margin: 18px auto 10px;
       position: relative;
       overflow: hidden;
@@ -1142,7 +1407,10 @@ HTML = r"""<!doctype html>
   <div id="loadingOverlay" class="loadingOverlay" aria-live="polite" aria-hidden="true">
     <div class="loadingCard">
       <div class="runTrack">
-        <div class="runnerPanda">
+        <div class="blockRunner">
+          <img src="/assets/operator_block.png" alt="方块检测员" />
+        </div>
+        <div class="runnerPanda" style="display:none">
           <span class="runnerBody"></span>
           <span class="runnerArm left"></span>
           <span class="runnerArm right"></span>
@@ -1159,6 +1427,8 @@ HTML = r"""<!doctype html>
       </div>
       <p class="loadingText">再等一哈儿，数据马上出到起！</p>
       <p class="loadingSub">LSTM ENERGY CORE IS RUNNING...</p>
+      <div class="progressShell"><div id="loadingProgressBar" class="progressBar"></div></div>
+      <p id="loadingProgressText" class="progressText">检测进度 0%</p>
     </div>
   </div>
   <svg class="techOverlay" viewBox="0 0 1440 900" preserveAspectRatio="none" aria-hidden="true">
@@ -1204,7 +1474,7 @@ HTML = r"""<!doctype html>
         <h1>混动汽车磷酸铁锂电池 SOC / SOH 预测</h1>
         <p class="tagline">面向SOC和SOH预测的MVP：请上传XLSX,CSV或MAT文件形式数据</p>
       </div>
-      <div class="school"><span class="panda"><span class="headset"></span><span class="visor"></span><span class="eye left"></span><span class="eye right"></span><span class="nose"></span><span class="mouth"></span><span class="blush left"></span><span class="blush right"></span><span class="spark"></span><span class="batteryBadge"></span></span>泥电新能源弱智实验平台</div>
+      <div class="school"><span class="operatorMascot"><img src="/assets/operator_avatar_full.png" alt="平台吉祥物" /><span class="happySmile"></span><span class="sleepMark"></span><span class="sleepBubble"></span><span class="confusedEyes"></span><span class="moodText"></span><span class="miniPulse"></span><span class="sparkBit one"></span><span class="sparkBit two"></span><span class="sparkBit three"></span></span>泥电新能源弱智实验平台</div>
     </header>
     <main>
       <section class="panel">
@@ -1314,11 +1584,33 @@ HTML = r"""<!doctype html>
     const statusEl = document.getElementById('status');
     const rowsEl = document.getElementById('rows');
     const loadingOverlay = document.getElementById('loadingOverlay');
+    const loadingProgressBar = document.getElementById('loadingProgressBar');
+    const loadingProgressText = document.getElementById('loadingProgressText');
     const fmt = (v, d=2) => v === null || v === undefined || Number.isNaN(v) ? '--' : Number(v).toFixed(d);
+    let progressTimer = null;
+    let loadingProgress = 0;
 
     function setLoading(active) {
       loadingOverlay.classList.toggle('active', active);
       loadingOverlay.setAttribute('aria-hidden', active ? 'false' : 'true');
+      if (active) {
+        loadingProgress = 0;
+        updateProgress(0);
+        clearInterval(progressTimer);
+        progressTimer = setInterval(() => {
+          const step = loadingProgress < 55 ? 7 : loadingProgress < 84 ? 3 : 1;
+          updateProgress(Math.min(96, loadingProgress + step));
+        }, 340);
+      } else {
+        clearInterval(progressTimer);
+        progressTimer = null;
+      }
+    }
+
+    function updateProgress(value) {
+      loadingProgress = Math.max(0, Math.min(100, Math.round(value)));
+      loadingProgressBar.style.width = loadingProgress + '%';
+      loadingProgressText.textContent = `检测进度 ${loadingProgress}%`;
     }
 
     async function run(url, options) {
@@ -1329,8 +1621,10 @@ HTML = r"""<!doctype html>
         const res = await fetch(url, options);
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || '请求失败');
+        updateProgress(100);
         render(data);
         statusEl.textContent = '训练完成，已刷新预测结果。';
+        await new Promise(resolve => setTimeout(resolve, 420));
       } catch (err) {
         statusEl.textContent = '处理失败：' + err.message;
       } finally {
@@ -1427,6 +1721,19 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_GET(self) -> None:
+        if self.path.startswith("/assets/"):
+            requested = (ASSET_DIR / self.path.removeprefix("/assets/")).resolve()
+            if not str(requested).startswith(str(ASSET_DIR.resolve())) or not requested.is_file():
+                self.send_error(404)
+                return
+            data = requested.read_bytes()
+            content_type = mimetypes.guess_type(str(requested))[0] or "application/octet-stream"
+            self.send_response(200)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+            return
         if self.path == "/" or self.path.startswith("/?"):
             data = HTML.encode("utf-8")
             self.send_response(200)
