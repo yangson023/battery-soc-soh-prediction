@@ -18,6 +18,12 @@ import pandas as pd
 
 
 DEFAULT_FILES = [
+    r"C:\Users\Lenovo\Desktop\battery_dataset_collection\Mechanically Induced Thermal Runaway for Li-ion Batteries\excel\LFP_15Ah_0SOC_MAX.xlsx",
+    r"C:\Users\Lenovo\Desktop\battery_dataset_collection\Mechanically Induced Thermal Runaway for Li-ion Batteries\excel\OE-LFP10Ah-20SOC.xlsx",
+    r"C:\Users\Lenovo\Desktop\battery_dataset_collection\Mechanically Induced Thermal Runaway for Li-ion Batteries\excel\OE-LFP10Ah-40SOC-cell7.xlsx",
+    r"C:\Users\Lenovo\Desktop\battery_dataset_collection\Mechanically Induced Thermal Runaway for Li-ion Batteries\excel\OE-LFP10Ah-60SOC.xlsx",
+    r"C:\Users\Lenovo\Desktop\battery_dataset_collection\Mechanically Induced Thermal Runaway for Li-ion Batteries\excel\LFP_15Ah_60SOC_cell1_MAX.xlsx",
+    r"C:\Users\Lenovo\Desktop\battery_dataset_collection\Mechanically Induced Thermal Runaway for Li-ion Batteries\excel\OE-LFP10Ah-100SOC-cell1.xlsx",
     r"C:\Users\Lenovo\Downloads\Mechanically Induced Thermal Runaway for Li-ion Batteries\excel\LFP_15Ah_50SOC_cell1_MAX.xlsx",
     r"C:\Users\Lenovo\Downloads\Mechanically Induced Thermal Runaway for Li-ion Batteries\excel\LFP_15Ah_50SOC_cell2.xlsx",
     r"C:\Users\Lenovo\Downloads\Mechanically Induced Thermal Runaway for Li-ion Batteries\excel\LFP_15Ah_80SOC__cell1_MAX_2.xlsx",
@@ -129,6 +135,85 @@ class NumpyLSTMRegressor:
 
     def predict(self, x: np.ndarray) -> np.ndarray:
         return self.forward(x)[0]
+
+
+class NumpyTransformerRegressor:
+    """A small Transformer-style encoder with a closed-form regression head."""
+
+    def __init__(self, input_dim: int, model_dim: int = 24, heads: int = 3, output_dim: int = 2, seed: int = 23):
+        rng = np.random.default_rng(seed)
+        self.input_dim = input_dim
+        self.model_dim = model_dim
+        self.heads = heads
+        self.head_dim = model_dim // heads
+        self.output_dim = output_dim
+        scale = 1.0 / math.sqrt(max(1, input_dim))
+        self.W_in = rng.normal(0, scale, size=(input_dim, model_dim))
+        self.b_in = rng.normal(0, 0.02, size=(model_dim,))
+        self.Wq = rng.normal(0, 1 / math.sqrt(model_dim), size=(heads, model_dim, self.head_dim))
+        self.Wk = rng.normal(0, 1 / math.sqrt(model_dim), size=(heads, model_dim, self.head_dim))
+        self.Wv = rng.normal(0, 1 / math.sqrt(model_dim), size=(heads, model_dim, self.head_dim))
+        self.Wo = rng.normal(0, 1 / math.sqrt(model_dim), size=(heads * self.head_dim, model_dim))
+        self.Wff1 = rng.normal(0, 1 / math.sqrt(model_dim), size=(model_dim, model_dim * 2))
+        self.bff1 = np.zeros(model_dim * 2)
+        self.Wff2 = rng.normal(0, 1 / math.sqrt(model_dim * 2), size=(model_dim * 2, model_dim))
+        self.bff2 = np.zeros(model_dim)
+        self.head_coef: np.ndarray | None = None
+
+    @staticmethod
+    def positional_encoding(length: int, dim: int) -> np.ndarray:
+        pos = np.arange(length)[:, None]
+        div = np.exp(np.arange(0, dim, 2) * (-math.log(10000.0) / dim))
+        pe = np.zeros((length, dim))
+        pe[:, 0::2] = np.sin(pos * div)
+        pe[:, 1::2] = np.cos(pos * div[: pe[:, 1::2].shape[1]])
+        return pe
+
+    @staticmethod
+    def layer_norm(x: np.ndarray, eps: float = 1e-6) -> np.ndarray:
+        return (x - x.mean(axis=-1, keepdims=True)) / (x.std(axis=-1, keepdims=True) + eps)
+
+    @staticmethod
+    def softmax(x: np.ndarray, axis: int = -1) -> np.ndarray:
+        shifted = x - np.max(x, axis=axis, keepdims=True)
+        exp = np.exp(np.clip(shifted, -40, 40))
+        return exp / np.sum(exp, axis=axis, keepdims=True)
+
+    def encode_sequence(self, x: np.ndarray) -> np.ndarray:
+        h = x @ self.W_in + self.b_in
+        h = h + self.positional_encoding(h.shape[1], self.model_dim)[None, :, :]
+        head_outputs = []
+        for i in range(self.heads):
+            q = h @ self.Wq[i]
+            k = h @ self.Wk[i]
+            v = h @ self.Wv[i]
+            scores = q @ np.swapaxes(k, 1, 2) / math.sqrt(self.head_dim)
+            weights = self.softmax(scores, axis=-1)
+            head_outputs.append(weights @ v)
+        attn = np.concatenate(head_outputs, axis=-1) @ self.Wo
+        h = self.layer_norm(h + attn)
+        ff = np.maximum(0, h @ self.Wff1 + self.bff1) @ self.Wff2 + self.bff2
+        h = self.layer_norm(h + ff)
+        mean_pool = h.mean(axis=1)
+        last_token = h[:, -1, :]
+        max_pool = h.max(axis=1)
+        return np.concatenate([mean_pool, last_token, max_pool], axis=1)
+
+    def fit(self, x: np.ndarray, y: np.ndarray, ridge: float = 0.08) -> float:
+        features = self.encode_sequence(x)
+        design = np.concatenate([features, np.ones((features.shape[0], 1))], axis=1)
+        reg = ridge * np.eye(design.shape[1])
+        reg[-1, -1] = ridge * 0.01
+        self.head_coef = np.linalg.solve(design.T @ design + reg, design.T @ y)
+        pred = design @ self.head_coef
+        return float(np.mean((pred - y) ** 2))
+
+    def predict(self, x: np.ndarray) -> np.ndarray:
+        if self.head_coef is None:
+            raise ValueError("Transformer model has not been trained.")
+        features = self.encode_sequence(x)
+        design = np.concatenate([features, np.ones((features.shape[0], 1))], axis=1)
+        return design @ self.head_coef
 
 
 def infer_soc(name: str) -> float | None:
@@ -482,9 +567,18 @@ def run_pipeline(paths: list[str]) -> dict[str, Any]:
     records = load_records(paths)
     train_x, train_y, window_names = make_windows(records)
     train_x_std, pred_x_std, scaler = standardize(train_x, train_x)
-    model = NumpyLSTMRegressor(input_dim=len(FEATURES), hidden_dim=14, output_dim=2)
-    losses = model.fit(train_x_std, train_y, epochs=80, lr=0.012, batch_size=24)
-    preds = model.predict(pred_x_std)
+    lstm_model = NumpyLSTMRegressor(input_dim=len(FEATURES), hidden_dim=14, output_dim=2)
+    losses = lstm_model.fit(train_x_std, train_y, epochs=80, lr=0.012, batch_size=24)
+    lstm_preds = lstm_model.predict(pred_x_std)
+    transformer_model = NumpyTransformerRegressor(input_dim=len(FEATURES), model_dim=24, heads=3, output_dim=2)
+    transformer_loss = transformer_model.fit(train_x_std, train_y, ridge=0.08)
+    transformer_preds = transformer_model.predict(pred_x_std)
+    lstm_loss = float(np.mean((lstm_preds - train_y) ** 2))
+    transformer_train_loss = float(np.mean((transformer_preds - train_y) ** 2))
+    lstm_weight = 1.0 / ((lstm_loss + 1e-6) ** 2)
+    transformer_weight = 1.0 / ((transformer_train_loss + 1e-6) ** 2)
+    preds = (lstm_preds * lstm_weight + transformer_preds * transformer_weight) / (lstm_weight + transformer_weight)
+    ensemble_loss = float(np.mean((preds - train_y) ** 2))
     by_file: dict[str, list[np.ndarray]] = {}
     for name, pred in zip(window_names, preds):
         by_file.setdefault(name, []).append(pred)
@@ -531,6 +625,15 @@ def run_pipeline(paths: list[str]) -> dict[str, Any]:
         "window": int(train_x.shape[1]),
         "samples": int(train_x.shape[0]),
         "loss": [float(v) for v in losses],
+        "model_info": {
+            "name": "LSTM + Transformer Encoder ensemble",
+            "lstm_loss": lstm_loss,
+            "transformer_loss": transformer_loss,
+            "transformer_train_loss": transformer_train_loss,
+            "ensemble_loss": ensemble_loss,
+            "lstm_weight": float(lstm_weight / (lstm_weight + transformer_weight)),
+            "transformer_weight": float(transformer_weight / (lstm_weight + transformer_weight)),
+        },
         "scaler": scaler,
         "calibration": {"soc": soc_cal, "soh": soh_cal},
         "predictions": predictions,
@@ -1349,7 +1452,7 @@ HTML = r"""<!doctype html>
     function render(data) {
       const preds = data.predictions || [];
       document.getElementById('mSamples').textContent = data.samples || '--';
-      document.getElementById('mLoss').textContent = data.loss?.length ? fmt(data.loss[data.loss.length - 1], 4) : '--';
+      document.getElementById('mLoss').textContent = data.model_info?.ensemble_loss !== undefined ? fmt(data.model_info.ensemble_loss, 4) : (data.loss?.length ? fmt(data.loss[data.loss.length - 1], 4) : '--');
       const socs = preds.map(p => p.soc_pred).filter(v => v != null);
       const sohs = preds.map(p => p.soh_pred).filter(v => v != null);
       document.getElementById('mSoc').textContent = socs.length ? fmt(avg(socs), 1) + '%' : '--';
