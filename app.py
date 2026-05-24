@@ -43,6 +43,18 @@ DEFAULT_FILES = [
 FEATURES = ["time_s", "current_a", "voltage_v", "temperature_c", "charge_ah"]
 
 
+def default_test_files() -> list[str]:
+    existing = [p for p in DEFAULT_FILES if Path(p).exists()]
+    if existing:
+        return existing
+    candidates = []
+    for pattern in ("lfp_mvp_*/*.xlsx", "lfp_mvp_*/*.csv", "lfp_mvp_*/*.mat"):
+        candidates.extend(ROOT_DIR.glob(pattern))
+    lfp_first = sorted(candidates, key=lambda p: ("LFP" not in p.name.upper(), p.name))
+    return [str(p) for p in lfp_first[:6]]
+PROCESSED_DIR = ROOT_DIR / "processed_data"
+
+
 @dataclass
 class BatteryRecord:
     name: str
@@ -272,6 +284,7 @@ def normalize_columns(df: pd.DataFrame) -> pd.DataFrame:
     voltage_col = find_col("voltage") or find_col("volt") or exact_col("v")
     temp_col = find_col("[c]") or find_col("temp") or find_col("function") or find_col("max")
     charge_col = find_col("capacity") or find_col("charge") or exact_col("q")
+    soc_col = exact_col("soc", "soc_%", "soc_pct") or find_col("soc")
     mapped = {
         "time_s": time_col,
         "current_a": current_col,
@@ -296,7 +309,11 @@ def normalize_columns(df: pd.DataFrame) -> pd.DataFrame:
         dt = np.gradient(cleaned["time_s"].to_numpy(dtype=float))
         dt[np.abs(dt) < 1e-9] = 1.0
         cleaned["current_a"] = np.gradient(cleaned["charge_ah"].to_numpy(dtype=float)) / dt * 3600.0
-    return cleaned[FEATURES]
+    ordered = list(FEATURES)
+    if soc_col is not None:
+        cleaned["soc_raw_pct"] = pd.to_numeric(df[soc_col], errors="coerce").interpolate(limit_direction="both")
+        ordered.append("soc_raw_pct")
+    return cleaned[ordered]
 
 
 MAT_NUMERIC_DTYPES = {
@@ -650,10 +667,14 @@ def load_records(paths: list[str]) -> list[BatteryRecord]:
         name = Path(path).name
         data = enrich_from_filename(data, name)
         capacity = infer_capacity_ah(name)
+        soc = infer_soc(name)
+        data = add_physical_quantities(data, capacity)
+        if soc is not None:
+            data["soc_estimated_pct"] = soc
         soh = infer_soh(name, capacity)
         if soh is None:
             soh = estimate_soh_from_charge(data, capacity)
-        records.append(BatteryRecord(name, data, infer_soc(name), soh, capacity))
+        records.append(BatteryRecord(name, data, soc, soh, capacity))
     return records
 
 
@@ -673,10 +694,15 @@ def summarize_record(record: BatteryRecord) -> dict[str, Any]:
         "current_max": float(data["current_a"].max()),
         "charge_min": float(data["charge_ah"].min()),
         "charge_max": float(data["charge_ah"].max()),
+        "soc_estimated_start": float(data["soc_estimated_pct"].iloc[0]) if "soc_estimated_pct" in data and len(data) else None,
+        "soc_estimated_end": float(data["soc_estimated_pct"].iloc[-1]) if "soc_estimated_pct" in data and len(data) else None,
+        "usable_capacity_ah": float(data["usable_capacity_ah"].max()) if "usable_capacity_ah" in data and len(data) else None,
     }
 
 
 def charge_based_soc_series(data: pd.DataFrame) -> np.ndarray | None:
+    if "soc_estimated_pct" in data:
+        return data["soc_estimated_pct"].to_numpy(dtype=float)
     q = data["charge_ah"].to_numpy(dtype=float)
     v = data["voltage_v"].to_numpy(dtype=float)
     q_span = float(np.nanmax(q) - np.nanmin(q)) if len(q) else 0.0
@@ -707,6 +733,103 @@ def estimate_soh_from_charge(data: pd.DataFrame, capacity_ah: float | None) -> f
     return 100.0
 
 
+def infer_operation_mode(data: pd.DataFrame) -> str:
+    mode = data.attrs.get("operation_mode")
+    if mode in {"charge", "discharge", "rest"}:
+        return str(mode)
+    current = data["current_a"].to_numpy(dtype=float)
+    if len(current) == 0 or float(np.nanmax(np.abs(current))) < 1e-9:
+        return "rest"
+    mean_current = float(np.nanmean(current))
+    return "discharge" if mean_current < 0 else "charge"
+
+
+def lfp_voltage_soc(voltage: np.ndarray) -> np.ndarray:
+    # Conservative LFP OCV lookup. It is a helper when no direct SOC exists,
+    # not a replacement for coulomb counting on full charge/discharge traces.
+    v_points = np.array([2.50, 2.80, 3.00, 3.15, 3.23, 3.28, 3.32, 3.38, 3.45, 3.60])
+    soc_points = np.array([0, 3, 8, 18, 35, 50, 65, 82, 96, 100], dtype=float)
+    return np.interp(np.clip(voltage, v_points[0], v_points[-1]), v_points, soc_points)
+
+
+def safe_dt_seconds(time_s: np.ndarray) -> np.ndarray:
+    if len(time_s) <= 1:
+        return np.ones_like(time_s, dtype=float)
+    dt = np.gradient(time_s.astype(float))
+    positive = dt[np.isfinite(dt) & (dt > 1e-9)]
+    fallback = float(np.median(positive)) if len(positive) else 1.0
+    dt[~np.isfinite(dt) | (np.abs(dt) < 1e-9)] = fallback
+    return np.abs(dt)
+
+
+def add_physical_quantities(data: pd.DataFrame, capacity_ah: float | None = None) -> pd.DataFrame:
+    df = data.copy()
+    df.attrs.update(data.attrs)
+    time_s = df["time_s"].to_numpy(dtype=float)
+    current = df["current_a"].to_numpy(dtype=float)
+    voltage = df["voltage_v"].to_numpy(dtype=float)
+    charge = df["charge_ah"].to_numpy(dtype=float)
+    dt = safe_dt_seconds(time_s)
+    mode = infer_operation_mode(df)
+
+    current_integral_ah = np.cumsum(current * dt / 3600.0)
+    abs_integral_ah = np.cumsum(np.abs(current) * dt / 3600.0)
+    q_span = float(np.nanmax(charge) - np.nanmin(charge)) if len(charge) else 0.0
+    integrated_span = float(np.nanmax(abs_integral_ah) - np.nanmin(abs_integral_ah)) if len(abs_integral_ah) else 0.0
+    nominal_capacity = capacity_ah or (q_span if q_span > 1e-9 else integrated_span)
+    if not nominal_capacity or nominal_capacity < 1e-9:
+        nominal_capacity = 1.0
+
+    if q_span > 1e-9:
+        q_norm = (charge - np.nanmin(charge)) / q_span * 100.0
+        soc_coulomb = 100.0 - q_norm if mode == "discharge" else q_norm
+        usable_capacity_ah = q_span
+    elif integrated_span > 1e-9:
+        q_norm = (abs_integral_ah - np.nanmin(abs_integral_ah)) / integrated_span * 100.0
+        soc_coulomb = 100.0 - q_norm if mode == "discharge" else q_norm
+        usable_capacity_ah = integrated_span
+        df["charge_ah"] = abs_integral_ah
+    else:
+        soc_coulomb = np.full(len(df), np.nan)
+        usable_capacity_ah = 0.0
+
+    soc_voltage = lfp_voltage_soc(voltage) if np.nanmax(voltage) > 1e-9 else np.full(len(df), np.nan)
+    if "soc_raw_pct" in df:
+        soc_est = df["soc_raw_pct"].to_numpy(dtype=float)
+    elif np.isfinite(soc_coulomb).any() and np.isfinite(soc_voltage).any():
+        soc_est = 0.8 * soc_coulomb + 0.2 * soc_voltage
+    elif np.isfinite(soc_coulomb).any():
+        soc_est = soc_coulomb
+    else:
+        soc_est = soc_voltage
+    soc_est = np.nan_to_num(soc_est, nan=50.0)
+
+    power_w = voltage * current
+    energy_wh = np.cumsum(power_w * dt / 3600.0)
+    c_rate = current / nominal_capacity
+    dv = np.gradient(voltage) if len(voltage) > 1 else np.zeros_like(voltage)
+    di = np.gradient(current) if len(current) > 1 else np.zeros_like(current)
+    resistance = np.full(len(df), np.nan)
+    valid = np.abs(di) > 1e-6
+    resistance[valid] = np.clip(np.abs(dv[valid] / di[valid]) * 1000.0, 0, 500)
+
+    df["dt_s"] = dt
+    df["operation_mode_code"] = {"rest": 0, "charge": 1, "discharge": -1}.get(mode, 0)
+    df["power_w"] = power_w
+    df["energy_wh"] = energy_wh
+    df["delta_charge_ah"] = current * dt / 3600.0
+    df["coulomb_count_ah"] = current_integral_ah
+    df["usable_capacity_ah"] = usable_capacity_ah
+    df["nominal_capacity_ah"] = nominal_capacity
+    df["c_rate"] = c_rate
+    df["soc_coulomb_pct"] = np.clip(soc_coulomb, 0, 100) if np.isfinite(soc_coulomb).any() else np.nan
+    df["soc_voltage_pct"] = np.clip(soc_voltage, 0, 100) if np.isfinite(soc_voltage).any() else np.nan
+    df["soc_estimated_pct"] = np.clip(soc_est, 0, 100)
+    df["soh_estimated_pct"] = np.clip(usable_capacity_ah / nominal_capacity * 100.0, 0, 120) if usable_capacity_ah > 1e-9 else np.nan
+    df["internal_resistance_est_mohm"] = pd.Series(resistance).interpolate(limit_direction="both").fillna(0).to_numpy()
+    return df
+
+
 def make_windows(records: list[BatteryRecord], window: int = 28, stride: int = 18) -> tuple[np.ndarray, np.ndarray, list[str]]:
     xs: list[np.ndarray] = []
     ys: list[list[float]] = []
@@ -735,8 +858,29 @@ def make_windows(records: list[BatteryRecord], window: int = 28, stride: int = 1
                 ys.append([soc_label / 100.0, soh_label / 100.0])
                 names.append(record.name)
     if not xs:
-        raise ValueError("没有足够的带标签数据训练模型；文件名需要包含类似 50SOC 的 SOC 标签。")
+        raise ValueError("没有足够的可预测序列；文件需要包含电压、电流/载荷、温度或容量 Q 等时序数据。")
     return np.stack(xs), np.asarray(ys, dtype=float), names
+
+
+def make_feature_windows(records: list[BatteryRecord], window: int = 28, stride: int = 18) -> tuple[np.ndarray, list[str]]:
+    xs: list[np.ndarray] = []
+    names: list[str] = []
+    for record in records:
+        if len(record.data) < window:
+            continue
+        values = record.data[FEATURES].to_numpy(dtype=float)
+        if len(values) > 900:
+            idx = np.linspace(0, len(values) - 1, 900).astype(int)
+            values = values[idx]
+        local_stride = max(stride, len(values) // 48)
+        for start in range(0, max(1, len(values) - window), local_stride):
+            segment = values[start : start + window]
+            if len(segment) == window:
+                xs.append(segment)
+                names.append(record.name)
+    if not xs:
+        raise ValueError("没有足够的序列窗口用于预测；请检查数据长度或必要特征。")
+    return np.stack(xs), names
 
 
 def standardize(train_x: np.ndarray, pred_x: np.ndarray) -> tuple[np.ndarray, np.ndarray, dict[str, list[float]]]:
@@ -757,8 +901,37 @@ def series_for_chart(record: BatteryRecord, max_points: int = 220) -> dict[str, 
     return result
 
 
+def safe_filename(name: str) -> str:
+    stem = Path(name).stem
+    return re.sub(r"[^A-Za-z0-9_.-]+", "_", stem).strip("_") or "battery_data"
+
+
+def save_processed_records(records: list[BatteryRecord]) -> list[dict[str, Any]]:
+    PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
+    manifest = []
+    for record in records:
+        output = PROCESSED_DIR / f"{safe_filename(record.name)}_standardized.csv"
+        df = record.data.copy()
+        df.insert(0, "source_file", record.name)
+        df["soc_label_pct"] = record.soc if record.soc is not None else np.nan
+        df["soh_label_pct"] = record.soh if record.soh is not None else np.nan
+        df.to_csv(output, index=False, encoding="utf-8-sig")
+        manifest.append(
+            {
+                "source": record.name,
+                "path": str(output),
+                "rows": int(len(df)),
+                "columns": list(df.columns),
+            }
+        )
+    manifest_path = PROCESSED_DIR / "manifest.json"
+    manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+    return manifest
+
+
 def run_pipeline(paths: list[str]) -> dict[str, Any]:
     records = load_records(paths)
+    processed_manifest = save_processed_records(records)
     train_x, train_y, window_names = make_windows(records)
     train_x_std, pred_x_std, scaler = standardize(train_x, train_x)
     lstm_model = NumpyLSTMRegressor(input_dim=len(FEATURES), hidden_dim=14, output_dim=2)
@@ -830,6 +1003,7 @@ def run_pipeline(paths: list[str]) -> dict[str, Any]:
         },
         "scaler": scaler,
         "calibration": {"soc": soc_cal, "soh": soh_cal},
+        "processed_files": processed_manifest,
         "predictions": predictions,
         "soh_note": "SOH 优先使用文件名容量或容量 Q 的可用容量估计；若文件缺少额定容量和循环老化标签，则显示为容量健康指数基线，后续可接入真实 SOH 标签替换。",
     }
@@ -1231,6 +1405,45 @@ HTML = r"""<!doctype html>
     .metrics { display: grid; grid-template-columns: repeat(4, minmax(120px,1fr)); gap: 10px; }
     .metric { padding: 13px; border: 2px solid rgba(19,33,28,.18); border-radius: 8px; background: rgba(255,255,255,.72); font-family: var(--tech-font); }
     .metric strong { display: block; font-size: 22px; margin-top: 4px; font-family: var(--mono-font); letter-spacing: .03em; }
+    .physicsGrid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(120px, 1fr));
+      gap: 10px;
+      margin-top: 12px;
+    }
+    .physicsCard {
+      min-height: 82px;
+      padding: 12px;
+      border: 2px solid rgba(32,236,196,.24);
+      border-radius: 8px;
+      background:
+        linear-gradient(135deg, rgba(255,255,255,.86), rgba(233,255,249,.76)),
+        radial-gradient(circle at 88% 12%, rgba(32,236,196,.22), transparent 34%);
+      box-shadow: inset 0 0 18px rgba(32,236,196,.08);
+      font-family: var(--tech-font);
+    }
+    .physicsCard span {
+      display: block;
+      color: #41645d;
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: .04em;
+    }
+    .physicsCard strong {
+      display: block;
+      margin-top: 7px;
+      color: #10251f;
+      font-family: var(--mono-font);
+      font-size: 18px;
+      line-height: 1.25;
+      word-break: break-word;
+    }
+    .physicsCard small {
+      display: block;
+      margin-top: 3px;
+      color: #6b7c76;
+      font-size: 11px;
+    }
     .charts { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 14px; }
     canvas { width: 100%; height: 260px; background: rgba(255,255,255,.76); border: 2px solid rgba(19,33,28,.18); border-radius: 8px; }
     table { width: 100%; border-collapse: collapse; margin-top: 14px; font-size: 13px; font-family: var(--tech-font); }
@@ -1430,7 +1643,7 @@ HTML = r"""<!doctype html>
     }
     @media (max-width: 900px) {
       header, main { grid-template-columns: 1fr; }
-      .metrics, .charts { grid-template-columns: 1fr; }
+      .metrics, .charts, .physicsGrid { grid-template-columns: 1fr; }
       .school { width: fit-content; }
     }
   </style>
@@ -1507,32 +1720,33 @@ HTML = r"""<!doctype html>
       <section class="panel">
         <h2>数据接入</h2>
         <form id="uploadForm">
-          <label for="files">上传电池实验文件</label>
+          <label for="files">上传待预测电池数据</label>
           <input id="files" name="files" type="file" multiple accept=".xlsx,.xls,.xlsm,.csv,.mat" />
           <div class="actions">
-            <button id="runUpload" type="submit">上传并训练</button>
-            <button id="runDefault" class="secondary" type="button">使用 LFP 样例</button>
+            <button id="runUpload" type="submit">上传并预测</button>
+            <button id="runDefault" class="secondary" type="button">使用 LFP 测试样例</button>
           </div>
         </form>
         <div class="ginkgo-row"><i class="leaf"></i><i class="leaf"></i><i class="leaf"></i><i class="leaf"></i></div>
-        <p class="note">文件名包含类似 <b>50SOC</b> 时会自动作为 SOC 标签。SOH 在当前样例中使用容量代理标签；真实比赛版建议加入循环容量、内阻或标定健康度数据。</p>
+        <p class="note">上传文件作为测试/待预测数据使用。文件名包含类似 <b>50SOC</b> 时仅作为结果校验标签；SOH 可结合容量 Q、额定容量、循环容量或内阻数据进行估计。</p>
         <p id="status" class="status">准备就绪。</p>
       </section>
       <section class="panel">
         <h2>预测看板</h2>
         <div class="metrics">
-          <div class="metric">训练窗口<strong id="mSamples">--</strong></div>
-          <div class="metric">最终损失<strong id="mLoss">--</strong></div>
-          <div class="metric">平均 SOC<strong id="mSoc">--</strong></div>
-          <div class="metric">平均 SOH<strong id="mSoh">--</strong></div>
+          <div class="metric">预测窗口<strong id="mSamples">--</strong></div>
+          <div class="metric">模型误差<strong id="mLoss">--</strong></div>
+          <div class="metric">平均 SOC 预测<strong id="mSoc">--</strong></div>
+          <div class="metric">平均 SOH 预测<strong id="mSoh">--</strong></div>
         </div>
+        <div id="physicsGrid" class="physicsGrid"></div>
         <div class="charts">
           <canvas id="traceChart" width="640" height="300"></canvas>
           <canvas id="predChart" width="640" height="300"></canvas>
         </div>
         <div id="sohNote" class="note warning"></div>
         <table>
-          <thead><tr><th>文件</th><th>行数</th><th>SOC 标签</th><th>SOC 预测</th><th>SOH 预测</th><th>电压范围</th><th>温度范围</th></tr></thead>
+          <thead><tr><th>文件</th><th>行数</th><th>SOC 标签</th><th>SOC 预测</th><th>SOH 预测</th><th>电压范围</th><th>电流/载荷范围</th><th>温度范围</th><th>容量 Q 范围</th><th>估算 SOC</th></tr></thead>
           <tbody id="rows"></tbody>
         </table>
       </section>
@@ -1610,6 +1824,7 @@ HTML = r"""<!doctype html>
 
     const statusEl = document.getElementById('status');
     const rowsEl = document.getElementById('rows');
+    const physicsGrid = document.getElementById('physicsGrid');
     const loadingOverlay = document.getElementById('loadingOverlay');
     const fmt = (v, d=2) => v === null || v === undefined || Number.isNaN(v) ? '--' : Number(v).toFixed(d);
 
@@ -1619,7 +1834,7 @@ HTML = r"""<!doctype html>
     }
 
     async function run(url, options) {
-      statusEl.textContent = '正在解析数据并训练 LSTM，请稍候...';
+      statusEl.textContent = '正在解析测试数据并执行 SOC/SOH 预测，请稍候...';
       setLoading(true);
       document.querySelectorAll('button').forEach(b => b.disabled = true);
       try {
@@ -1627,7 +1842,12 @@ HTML = r"""<!doctype html>
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || '请求失败');
         render(data);
+<<<<<<< HEAD
         statusEl.textContent = '训练完成，已刷新预测结果。';
+=======
+        statusEl.textContent = '预测完成，已刷新预测结果。';
+        await new Promise(resolve => setTimeout(resolve, 420));
+>>>>>>> a94ec78 (MVP界面优化+数据划分+SOC计算公式内嵌)
       } catch (err) {
         statusEl.textContent = '处理失败：' + err.message;
       } finally {
@@ -1652,16 +1872,47 @@ HTML = r"""<!doctype html>
       document.getElementById('mSoc').textContent = socs.length ? fmt(avg(socs), 1) + '%' : '--';
       document.getElementById('mSoh').textContent = sohs.length ? fmt(avg(sohs), 1) + '%' : '--';
       document.getElementById('sohNote').textContent = data.soh_note || '';
+      renderPhysics(preds);
       rowsEl.innerHTML = preds.map(p => `<tr>
         <td>${escapeHtml(p.name)}</td><td>${p.rows}</td><td>${fmt(p.soc_label, 1)}%</td>
         <td>${fmt(p.soc_pred, 1)}%</td><td>${fmt(p.soh_pred, 1)}%</td>
         <td>${fmt(p.voltage_min, 3)} - ${fmt(p.voltage_max, 3)} V</td>
+        <td>${fmt(p.current_min, 3)} - ${fmt(p.current_max, 3)} A</td>
         <td>${fmt(p.temp_min, 1)} - ${fmt(p.temp_max, 1)} C</td>
+        <td>${fmt(p.charge_min, 3)} - ${fmt(p.charge_max, 3)} Ah</td>
+        <td>${fmt(p.soc_estimated_start, 1)}% - ${fmt(p.soc_estimated_end, 1)}%</td>
       </tr>`).join('');
       drawTrace(preds[0]);
       drawPreds(preds);
     }
     function avg(arr) { return arr.reduce((a,b) => a + b, 0) / arr.length; }
+    function minOf(arr, key) { const vals = arr.map(p => p[key]).filter(v => v != null && !Number.isNaN(v)); return vals.length ? Math.min(...vals) : null; }
+    function maxOf(arr, key) { const vals = arr.map(p => p[key]).filter(v => v != null && !Number.isNaN(v)); return vals.length ? Math.max(...vals) : null; }
+    function avgOf(arr, key) { const vals = arr.map(p => p[key]).filter(v => v != null && !Number.isNaN(v)); return vals.length ? avg(vals) : null; }
+    function rangeText(items, minKey, maxKey, unit, digits=2) {
+      const low = minOf(items, minKey), high = maxOf(items, maxKey);
+      return low == null || high == null ? '--' : `${fmt(low, digits)} - ${fmt(high, digits)} ${unit}`;
+    }
+    function renderPhysics(preds) {
+      if (!preds.length) {
+        physicsGrid.innerHTML = '';
+        return;
+      }
+      const totalRows = preds.reduce((sum, p) => sum + (p.rows || 0), 0);
+      const cards = [
+        ['测试文件', `${preds.length} 个`, `${totalRows} 行数据`],
+        ['电压 V', rangeText(preds, 'voltage_min', 'voltage_max', 'V', 3), '模型核心输入'],
+        ['电流/载荷 I', rangeText(preds, 'current_min', 'current_max', 'A', 3), '由电流列或容量变化估算'],
+        ['温度 T', rangeText(preds, 'temp_min', 'temp_max', 'C', 1), '热状态辅助特征'],
+        ['容量 Q', rangeText(preds, 'charge_min', 'charge_max', 'Ah', 3), '充放电容量轨迹'],
+        ['可用容量', `${fmt(avgOf(preds, 'usable_capacity_ah'), 3)} Ah`, '用于 SOH 容量指数'],
+        ['SOC 估算区间', `${fmt(avgOf(preds, 'soc_estimated_start'), 1)}% -> ${fmt(avgOf(preds, 'soc_estimated_end'), 1)}%`, '由 Q/V 曲线辅助校正'],
+        ['SOC / SOH 预测', `${fmt(avgOf(preds, 'soc_pred'), 1)}% / ${fmt(avgOf(preds, 'soh_pred'), 1)}%`, '最终输出结果']
+      ];
+      physicsGrid.innerHTML = cards.map(([label, value, hint]) => `
+        <div class="physicsCard"><span>${label}</span><strong>${value}</strong><small>${hint}</small></div>
+      `).join('');
+    }
     function escapeHtml(s) { return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 
     function drawAxes(ctx, w, h, title) {
@@ -1737,7 +1988,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         try:
             if self.path == "/api/default":
-                existing = [p for p in DEFAULT_FILES if Path(p).exists()]
+                existing = default_test_files()
                 if not existing:
                     raise ValueError("没有找到默认 LFP 样例文件。")
                 self._send_json(run_pipeline(existing))
