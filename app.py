@@ -41,6 +41,7 @@ DEFAULT_FILES = [
 ]
 
 FEATURES = ["time_s", "current_a", "voltage_v", "temperature_c", "charge_ah"]
+ROOT_DIR = Path(__file__).resolve().parent
 
 
 def default_test_files() -> list[str]:
@@ -62,6 +63,8 @@ class BatteryRecord:
     soc: float | None
     soh: float | None
     capacity_ah: float | None
+    soc_source: str = "unavailable"
+    soh_source: str = "unavailable"
 
 
 NASA_FILES = {"B0005.mat", "B0006.mat", "B0007.mat", "B0018.mat"}
@@ -285,6 +288,7 @@ def normalize_columns(df: pd.DataFrame) -> pd.DataFrame:
     temp_col = find_col("[c]") or find_col("temp") or find_col("function") or find_col("max")
     charge_col = find_col("capacity") or find_col("charge") or exact_col("q")
     soc_col = exact_col("soc", "soc_%", "soc_pct") or find_col("soc")
+    soh_col = exact_col("soh", "soh_%", "soh_pct") or find_col("soh")
     mapped = {
         "time_s": time_col,
         "current_a": current_col,
@@ -313,6 +317,9 @@ def normalize_columns(df: pd.DataFrame) -> pd.DataFrame:
     if soc_col is not None:
         cleaned["soc_raw_pct"] = pd.to_numeric(df[soc_col], errors="coerce").interpolate(limit_direction="both")
         ordered.append("soc_raw_pct")
+    if soh_col is not None:
+        cleaned["soh_raw_pct"] = pd.to_numeric(df[soh_col], errors="coerce").interpolate(limit_direction="both")
+        ordered.append("soh_raw_pct")
     return cleaned[ordered]
 
 
@@ -612,7 +619,17 @@ def nasa_records_from_mat(path: str) -> list[BatteryRecord]:
         capacity = float(capacity_arr[0]) if capacity_arr is not None and len(capacity_arr) else nominal_capacity
         soh = float(np.clip(capacity / nominal_capacity * 100.0, 0, 120)) if mode == "discharge" else None
         name = f"{stem}_{mode}_cycle{cycle_index:03d}"
-        records.append(BatteryRecord(name, df, None, soh, nominal_capacity))
+        records.append(
+            BatteryRecord(
+                name,
+                df,
+                None,
+                soh,
+                nominal_capacity,
+                "physics_proxy",
+                "capacity_proxy" if soh is not None else "unavailable",
+            )
+        )
     if len(records) <= 32:
         return records
     sample_idx = sorted(set(np.linspace(0, len(records) - 1, 32).astype(int).tolist()))
@@ -669,12 +686,18 @@ def load_records(paths: list[str]) -> list[BatteryRecord]:
         capacity = infer_capacity_ah(name)
         soc = infer_soc(name)
         data = add_physical_quantities(data, capacity)
-        if soc is not None:
+        if soc is not None and "soc_raw_pct" not in data:
             data["soc_estimated_pct"] = soc
-        soh = infer_soh(name, capacity)
-        if soh is None:
-            soh = estimate_soh_from_charge(data, capacity)
-        records.append(BatteryRecord(name, data, soc, soh, capacity))
+        soc_source = "row_label" if "soc_raw_pct" in data else ("filename_label" if soc is not None else "physics_proxy")
+        if "soh_raw_pct" in data:
+            soh = float(data["soh_raw_pct"].mean())
+            soh_source = "row_label"
+        else:
+            soh = infer_soh(name, capacity)
+            if soh is None:
+                soh = estimate_soh_from_charge(data, capacity)
+            soh_source = "capacity_proxy" if soh is not None else "unavailable"
+        records.append(BatteryRecord(name, data, soc, soh, capacity, soc_source, soh_source))
     return records
 
 
@@ -685,6 +708,8 @@ def summarize_record(record: BatteryRecord) -> dict[str, Any]:
         "rows": int(len(data)),
         "soc_label": record.soc,
         "soh_label": record.soh,
+        "soc_source": record.soc_source,
+        "soh_source": record.soh_source,
         "capacity_ah": record.capacity_ah,
         "voltage_min": float(data["voltage_v"].min()),
         "voltage_max": float(data["voltage_v"].max()),
@@ -839,6 +864,7 @@ def make_windows(records: list[BatteryRecord], window: int = 28, stride: int = 1
             continue
         values = record.data[FEATURES].to_numpy(dtype=float)
         soc_series = charge_based_soc_series(record.data)
+        soh_series = record.data["soh_raw_pct"].to_numpy(dtype=float) if "soh_raw_pct" in record.data else None
         soh_label = record.soh if record.soh is not None else estimate_soh_from_charge(record.data, record.capacity_ah)
         if record.soc is None and soc_series is None:
             continue
@@ -849,13 +875,21 @@ def make_windows(records: list[BatteryRecord], window: int = 28, stride: int = 1
             values = values[idx]
             if soc_series is not None:
                 soc_series = soc_series[idx]
+            if soh_series is not None:
+                soh_series = soh_series[idx]
         local_stride = max(stride, len(values) // 48)
         for start in range(0, max(1, len(values) - window), local_stride):
             segment = values[start : start + window]
             if len(segment) == window:
-                soc_label = record.soc if record.soc is not None else float(soc_series[start + window - 1])
+                target_idx = start + window - 1
+                soc_label = (
+                    float(soc_series[target_idx])
+                    if record.soc_source == "row_label"
+                    else record.soc if record.soc is not None else float(soc_series[target_idx])
+                )
+                window_soh_label = float(soh_series[target_idx]) if soh_series is not None else soh_label
                 xs.append(segment)
-                ys.append([soc_label / 100.0, soh_label / 100.0])
+                ys.append([soc_label / 100.0, window_soh_label / 100.0])
                 names.append(record.name)
     if not xs:
         raise ValueError("没有足够的可预测序列；文件需要包含电压、电流/载荷、温度或容量 Q 等时序数据。")
@@ -906,64 +940,120 @@ def safe_filename(name: str) -> str:
     return re.sub(r"[^A-Za-z0-9_.-]+", "_", stem).strip("_") or "battery_data"
 
 
-def save_processed_records(records: list[BatteryRecord]) -> list[dict[str, Any]]:
+def save_processed_records(records: list[BatteryRecord], role: str) -> list[dict[str, Any]]:
     PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
     manifest = []
     for record in records:
-        output = PROCESSED_DIR / f"{safe_filename(record.name)}_standardized.csv"
+        output = PROCESSED_DIR / f"{role}_{safe_filename(record.name)}_standardized.csv"
         df = record.data.copy()
+        df.insert(0, "data_role", role)
         df.insert(0, "source_file", record.name)
         df["soc_label_pct"] = record.soc if record.soc is not None else np.nan
         df["soh_label_pct"] = record.soh if record.soh is not None else np.nan
         df.to_csv(output, index=False, encoding="utf-8-sig")
         manifest.append(
             {
+                "role": role,
                 "source": record.name,
+                "soc_source": record.soc_source,
+                "soh_source": record.soh_source,
                 "path": str(output),
                 "rows": int(len(df)),
                 "columns": list(df.columns),
             }
         )
-    manifest_path = PROCESSED_DIR / "manifest.json"
-    manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
     return manifest
 
 
-def run_pipeline(paths: list[str]) -> dict[str, Any]:
-    records = load_records(paths)
-    processed_manifest = save_processed_records(records)
-    train_x, train_y, window_names = make_windows(records)
-    train_x_std, pred_x_std, scaler = standardize(train_x, train_x)
-    lstm_model = NumpyLSTMRegressor(input_dim=len(FEATURES), hidden_dim=14, output_dim=2)
-    losses = lstm_model.fit(train_x_std, train_y, epochs=80, lr=0.012, batch_size=24)
-    lstm_preds = lstm_model.predict(pred_x_std)
-    transformer_model = NumpyTransformerRegressor(input_dim=len(FEATURES), model_dim=24, heads=3, output_dim=2)
-    transformer_loss = transformer_model.fit(train_x_std, train_y, ridge=0.08)
-    transformer_preds = transformer_model.predict(pred_x_std)
-    lstm_loss = float(np.mean((lstm_preds - train_y) ** 2))
-    transformer_train_loss = float(np.mean((transformer_preds - train_y) ** 2))
-    lstm_weight = 1.0 / ((lstm_loss + 1e-6) ** 2)
-    transformer_weight = 1.0 / ((transformer_train_loss + 1e-6) ** 2)
-    preds = (lstm_preds * lstm_weight + transformer_preds * transformer_weight) / (lstm_weight + transformer_weight)
-    ensemble_loss = float(np.mean((preds - train_y) ** 2))
+def write_processed_manifest(manifest: list[dict[str, Any]]) -> None:
+    PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
+    manifest_path = PROCESSED_DIR / "manifest.json"
+    manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def transform_with_scaler(x: np.ndarray, scaler: dict[str, list[float]]) -> np.ndarray:
+    mean = np.asarray(scaler["mean"], dtype=float)
+    std = np.asarray(scaler["std"], dtype=float)
+    return (x - mean) / std
+
+
+def average_by_record(window_names: list[str], preds: np.ndarray) -> dict[str, np.ndarray]:
     by_file: dict[str, list[np.ndarray]] = {}
     for name, pred in zip(window_names, preds):
         by_file.setdefault(name, []).append(pred)
-    raw_by_name: dict[str, np.ndarray] = {}
-    for name, items in by_file.items():
-        raw_by_name[name] = np.mean(np.stack(items), axis=0)
-    soc_pairs = [
-        (raw_by_name[record.name][0] * 100.0, record.soc)
-        for record in records
-        if record.name in raw_by_name and record.soc is not None
-    ]
-    soh_pairs = [
-        (raw_by_name[record.name][1] * 100.0, record.soh)
-        for record in records
-        if record.name in raw_by_name and record.soh is not None
-    ]
-    soc_cal = fit_linear_calibration(soc_pairs)
-    soh_cal = fit_linear_calibration(soh_pairs)
+    return {name: np.mean(np.stack(items), axis=0) for name, items in by_file.items()}
+
+
+def calibrated_windows(preds: np.ndarray, soc_cal: dict[str, float], soh_cal: dict[str, float]) -> np.ndarray:
+    adjusted = preds.copy()
+    adjusted[:, 0] = np.clip(
+        [apply_linear_calibration(value * 100.0, soc_cal) / 100.0 for value in preds[:, 0]], 0, 1
+    )
+    adjusted[:, 1] = np.clip(
+        [apply_linear_calibration(value * 100.0, soh_cal) / 100.0 for value in preds[:, 1]], 0, 1.2
+    )
+    return adjusted
+
+
+def regression_metrics(actual: np.ndarray, predicted: np.ndarray) -> dict[str, Any]:
+    mask = np.isfinite(actual) & np.isfinite(predicted)
+    if not np.any(mask):
+        return {"count": 0, "mae": None, "rmse": None, "r2": None, "max_abs_error": None}
+    y = actual[mask]
+    p = predicted[mask]
+    residual = p - y
+    ss_res = float(np.sum(residual**2))
+    ss_tot = float(np.sum((y - np.mean(y)) ** 2))
+    r2 = None if ss_tot < 1e-12 else 1.0 - ss_res / ss_tot
+    return {
+        "count": int(len(y)),
+        "mae": float(np.mean(np.abs(residual))),
+        "rmse": float(np.sqrt(np.mean(residual**2))),
+        "r2": float(r2) if r2 is not None else None,
+        "max_abs_error": float(np.max(np.abs(residual))),
+    }
+
+
+def calculate_validation_metrics(
+    records: list[BatteryRecord],
+    window_names: list[str],
+    y_true: np.ndarray,
+    y_pred: np.ndarray,
+) -> dict[str, Any]:
+    explicit_soc_names = {record.name for record in records if record.soc_source in {"filename_label", "row_label"}}
+    soh_names = {record.name for record in records if record.soh_source in {"capacity_proxy", "row_label"}}
+    formal_soc_names = {record.name for record in records if record.soc_source == "row_label"}
+    formal_soh_names = {record.name for record in records if record.soh_source == "row_label"}
+    soc_mask = np.asarray([name in explicit_soc_names for name in window_names], dtype=bool)
+    soh_mask = np.asarray([name in soh_names for name in window_names], dtype=bool)
+    return {
+        "soc": regression_metrics(y_true[soc_mask, 0] * 100.0, y_pred[soc_mask, 0] * 100.0),
+        "soh": regression_metrics(y_true[soh_mask, 1] * 100.0, y_pred[soh_mask, 1] * 100.0),
+        "scope": {
+            "validation_files": len(records),
+            "soc_label_files": len(explicit_soc_names),
+            "soh_label_files": len(soh_names),
+            "soc_basis": "逐点 SOC 真值列" if formal_soc_names else ("文件名中的实验 SOC 标签" if explicit_soc_names else "无独立 SOC 标签"),
+            "soh_basis": "逐点 SOH 真值列" if formal_soh_names else ("可用容量/额定容量代理标签" if soh_names else "无独立 SOH 标签"),
+            "formal_ready": bool(formal_soc_names and formal_soh_names),
+            "formal_requirement": "需提供独立测得的逐时刻 SOC 与循环容量衰减 SOH 真值标签",
+        },
+    }
+
+
+def calibration_reference(record: BatteryRecord, target: str) -> float | None:
+    raw_col = f"{target}_raw_pct"
+    if raw_col in record.data:
+        return float(record.data[raw_col].mean())
+    return getattr(record, target)
+
+
+def predictions_for_records(
+    records: list[BatteryRecord],
+    raw_by_name: dict[str, np.ndarray],
+    soc_cal: dict[str, float],
+    soh_cal: dict[str, float],
+) -> list[dict[str, Any]]:
     predictions = []
     for record in records:
         avg = raw_by_name.get(record.name)
@@ -987,10 +1077,88 @@ def run_pipeline(paths: list[str]) -> dict[str, Any]:
                 "series": series_for_chart(record),
             }
         )
+    return predictions
+
+
+def run_partitioned_pipeline(
+    train_paths: list[str], validation_paths: list[str], prediction_paths: list[str]
+) -> dict[str, Any]:
+    if not train_paths:
+        raise ValueError("训练集不能为空；请先提供用于拟合模型的数据文件。")
+    train_records = load_records(train_paths)
+    validation_records = load_records(validation_paths) if validation_paths else []
+    prediction_records = load_records(prediction_paths) if prediction_paths else []
+    processed_manifest = (
+        save_processed_records(train_records, "train")
+        + save_processed_records(validation_records, "validation")
+        + save_processed_records(prediction_records, "prediction")
+    )
+    write_processed_manifest(processed_manifest)
+    train_x, train_y, train_window_names = make_windows(train_records)
+    train_x_std, _, scaler = standardize(train_x, train_x)
+    lstm_model = NumpyLSTMRegressor(input_dim=len(FEATURES), hidden_dim=14, output_dim=2)
+    losses = lstm_model.fit(train_x_std, train_y, epochs=80, lr=0.012, batch_size=24)
+    lstm_train_preds = lstm_model.predict(train_x_std)
+    transformer_model = NumpyTransformerRegressor(input_dim=len(FEATURES), model_dim=24, heads=3, output_dim=2)
+    transformer_loss = transformer_model.fit(train_x_std, train_y, ridge=0.08)
+    transformer_train_preds = transformer_model.predict(train_x_std)
+    lstm_loss = float(np.mean((lstm_train_preds - train_y) ** 2))
+    transformer_train_loss = float(np.mean((transformer_train_preds - train_y) ** 2))
+    lstm_weight = 1.0 / ((lstm_loss + 1e-6) ** 2)
+    transformer_weight = 1.0 / ((transformer_train_loss + 1e-6) ** 2)
+    def predict(x_std: np.ndarray) -> np.ndarray:
+        return (
+            lstm_model.predict(x_std) * lstm_weight + transformer_model.predict(x_std) * transformer_weight
+        ) / (lstm_weight + transformer_weight)
+
+    train_preds = predict(train_x_std)
+    ensemble_loss = float(np.mean((train_preds - train_y) ** 2))
+    raw_train_by_name = average_by_record(train_window_names, train_preds)
+    soc_pairs = [
+        (raw_train_by_name[record.name][0] * 100.0, calibration_reference(record, "soc"))
+        for record in train_records
+        if record.name in raw_train_by_name and calibration_reference(record, "soc") is not None
+    ]
+    soh_pairs = [
+        (raw_train_by_name[record.name][1] * 100.0, calibration_reference(record, "soh"))
+        for record in train_records
+        if record.name in raw_train_by_name and calibration_reference(record, "soh") is not None
+    ]
+    soc_cal = fit_linear_calibration(soc_pairs)
+    soh_cal = fit_linear_calibration(soh_pairs)
+    validation_metrics = None
+    validation_predictions: list[dict[str, Any]] = []
+    validation_samples = 0
+    if validation_records:
+        validation_x, validation_y, validation_names = make_windows(validation_records)
+        validation_raw = predict(transform_with_scaler(validation_x, scaler))
+        validation_adjusted = calibrated_windows(validation_raw, soc_cal, soh_cal)
+        validation_metrics = calculate_validation_metrics(
+            validation_records, validation_names, validation_y, validation_adjusted
+        )
+        validation_predictions = predictions_for_records(
+            validation_records, average_by_record(validation_names, validation_raw), soc_cal, soh_cal
+        )
+        validation_samples = int(validation_x.shape[0])
+
+    prediction_samples = 0
+    if prediction_records:
+        prediction_x, prediction_names = make_feature_windows(prediction_records)
+        prediction_raw = predict(transform_with_scaler(prediction_x, scaler))
+        predictions = predictions_for_records(
+            prediction_records, average_by_record(prediction_names, prediction_raw), soc_cal, soh_cal
+        )
+        prediction_samples = int(prediction_x.shape[0])
+    else:
+        predictions = validation_predictions
+        prediction_samples = validation_samples
     return {
         "features": FEATURES,
         "window": int(train_x.shape[1]),
-        "samples": int(train_x.shape[0]),
+        "samples": prediction_samples,
+        "training_samples": int(train_x.shape[0]),
+        "validation_samples": validation_samples,
+        "prediction_samples": prediction_samples,
         "loss": [float(v) for v in losses],
         "model_info": {
             "name": "LSTM + Transformer Encoder ensemble",
@@ -1004,9 +1172,41 @@ def run_pipeline(paths: list[str]) -> dict[str, Any]:
         "scaler": scaler,
         "calibration": {"soc": soc_cal, "soh": soh_cal},
         "processed_files": processed_manifest,
+        "split_info": {
+            "train_files": len(train_paths),
+            "validation_files": len(validation_paths),
+            "prediction_files": len(prediction_paths),
+            "train_records": len(train_records),
+            "validation_records": len(validation_records),
+            "prediction_records": len(prediction_records),
+        },
+        "validation_metrics": validation_metrics,
+        "validation_predictions": validation_predictions,
         "predictions": predictions,
+        "metric_note": (
+            "验证集已检测到逐点 SOC/SOH 真值列，本次 MAE、RMSE、R² 与最大绝对误差可作为独立正式指标。"
+            if validation_metrics and validation_metrics["scope"]["formal_ready"]
+            else "SOC 指标仅统计验证集中含标签的窗口；当前 SOH 若来自容量代理仅用于流程检验，接入逐点 SOC/SOH 真值后才能作为完整正式指标。"
+        ),
         "soh_note": "SOH 优先使用文件名容量或容量 Q 的可用容量估计；若文件缺少额定容量和循环老化标签，则显示为容量健康指数基线，后续可接入真实 SOH 标签替换。",
     }
+
+
+def run_pipeline(paths: list[str]) -> dict[str, Any]:
+    """Compatibility path for earlier single-file uploads; results are demo predictions only."""
+    return run_partitioned_pipeline(paths, [], paths)
+
+
+def default_partition() -> tuple[list[str], list[str], list[str]]:
+    existing = default_test_files()
+    if len(existing) < 3:
+        return existing, [], existing
+    labelled = [path for path in existing if infer_soc(Path(path).name) is not None]
+    validation = labelled[-2:-1] if len(labelled) >= 2 else [existing[-2]]
+    prediction = labelled[-1:] if labelled else [existing[-1]]
+    withheld = set(validation + prediction)
+    train = [path for path in existing if path not in withheld]
+    return train, validation, prediction
 
 
 def fit_linear_calibration(pairs: list[tuple[float, float | None]]) -> dict[str, float]:
@@ -1385,6 +1585,21 @@ HTML = r"""<!doctype html>
     input[type=file] {
       width: 100%; padding: 14px; background: #fff; border: 2px dashed rgba(31,138,112,.66); border-radius: 8px;
     }
+    .splitUpload { display: grid; gap: 10px; }
+    .datasetField {
+      padding: 10px;
+      border-radius: 8px;
+      background: rgba(255,255,255,.44);
+      border: 1px solid rgba(32,236,196,.2);
+    }
+    .datasetField label { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .roleTag {
+      padding: 3px 7px;
+      border: 1px solid rgba(32,236,196,.55);
+      border-radius: 6px;
+      color: #146855;
+      font: 700 11px var(--mono-font);
+    }
     .actions { display: flex; gap: 10px; margin-top: 14px; }
     button {
       border: 3px solid rgba(19,33,28,.82); border-radius: 8px; background: var(--jade); color: white; font-weight: 700;
@@ -1405,6 +1620,36 @@ HTML = r"""<!doctype html>
     .metrics { display: grid; grid-template-columns: repeat(4, minmax(120px,1fr)); gap: 10px; }
     .metric { padding: 13px; border: 2px solid rgba(19,33,28,.18); border-radius: 8px; background: rgba(255,255,255,.72); font-family: var(--tech-font); }
     .metric strong { display: block; font-size: 22px; margin-top: 4px; font-family: var(--mono-font); letter-spacing: .03em; }
+    .validationHeader {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      justify-content: space-between;
+      margin: 15px 0 9px;
+      color: #f3fff2;
+    }
+    .validationHeader h3 { margin: 0; font-family: var(--display-font); font-size: 16px; }
+    .metricStatus {
+      padding: 5px 9px;
+      border-radius: 6px;
+      background: rgba(32,236,196,.18);
+      border: 1px solid rgba(32,236,196,.38);
+      font: 700 12px var(--mono-font);
+    }
+    .validationMetrics {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(105px, 1fr));
+      gap: 8px;
+    }
+    .validationMetrics .metric { padding: 10px; font-size: 12px; }
+    .validationMetrics .metric strong { font-size: 18px; }
+    .metricNote {
+      padding: 8px 10px;
+      margin-top: 9px;
+      border: 1px solid rgba(231,184,79,.4);
+      border-radius: 6px;
+      background: rgba(255,255,255,.7);
+    }
     .physicsGrid {
       display: grid;
       grid-template-columns: repeat(4, minmax(120px, 1fr));
@@ -1643,7 +1888,7 @@ HTML = r"""<!doctype html>
     }
     @media (max-width: 900px) {
       header, main { grid-template-columns: 1fr; }
-      .metrics, .charts, .physicsGrid { grid-template-columns: 1fr; }
+      .metrics, .validationMetrics, .charts, .physicsGrid { grid-template-columns: 1fr; }
       .school { width: fit-content; }
     }
   </style>
@@ -1720,25 +1965,52 @@ HTML = r"""<!doctype html>
       <section class="panel">
         <h2>数据接入</h2>
         <form id="uploadForm">
-          <label for="files">上传待预测电池数据</label>
-          <input id="files" name="files" type="file" multiple accept=".xlsx,.xls,.xlsm,.csv,.mat" />
+          <div class="splitUpload">
+            <div class="datasetField">
+              <label for="train_files">训练集 <span class="roleTag">FIT MODEL</span></label>
+              <input id="train_files" name="train_files" type="file" multiple required accept=".xlsx,.xls,.xlsm,.csv,.mat" />
+            </div>
+            <div class="datasetField">
+              <label for="validation_files">验证集 <span class="roleTag">METRICS ONLY</span></label>
+              <input id="validation_files" name="validation_files" type="file" multiple accept=".xlsx,.xls,.xlsm,.csv,.mat" />
+            </div>
+            <div class="datasetField">
+              <label for="prediction_files">预测集 <span class="roleTag">INFERENCE ONLY</span></label>
+              <input id="prediction_files" name="prediction_files" type="file" multiple accept=".xlsx,.xls,.xlsm,.csv,.mat" />
+            </div>
+          </div>
           <div class="actions">
-            <button id="runUpload" type="submit">上传并预测</button>
-            <button id="runDefault" class="secondary" type="button">使用 LFP 测试样例</button>
+            <button id="runUpload" type="submit">训练、验证并预测</button>
+            <button id="runDefault" class="secondary" type="button">运行分区演示样例</button>
           </div>
         </form>
         <div class="ginkgo-row"><i class="leaf"></i><i class="leaf"></i><i class="leaf"></i><i class="leaf"></i></div>
-        <p class="note">上传文件作为测试/待预测数据使用。文件名包含类似 <b>50SOC</b> 时仅作为结果校验标签；SOH 可结合容量 Q、额定容量、循环容量或内阻数据进行估计。</p>
+        <p class="note">训练集仅用于拟合参数，验证集仅用于计算 MAE、RMSE 与 R²，预测集不参与训练或标定。文件名包含类似 <b>50SOC</b> 时可作为 SOC 检验标签；SOH 可结合容量 Q、额定容量、循环容量或内阻数据进行估计。</p>
         <p id="status" class="status">准备就绪。</p>
       </section>
       <section class="panel">
         <h2>预测看板</h2>
         <div class="metrics">
-          <div class="metric">预测窗口<strong id="mSamples">--</strong></div>
-          <div class="metric">模型误差<strong id="mLoss">--</strong></div>
+          <div class="metric">训练窗口<strong id="mSamples">--</strong></div>
+          <div class="metric">验证窗口<strong id="mValidationSamples">--</strong></div>
           <div class="metric">平均 SOC 预测<strong id="mSoc">--</strong></div>
           <div class="metric">平均 SOH 预测<strong id="mSoh">--</strong></div>
         </div>
+        <div class="validationHeader">
+          <h3>独立验证指标</h3>
+          <span id="metricStatus" class="metricStatus">等待验证集</span>
+        </div>
+        <div class="validationMetrics">
+          <div class="metric">SOC MAE<strong id="socMae">--</strong></div>
+          <div class="metric">SOC RMSE<strong id="socRmse">--</strong></div>
+          <div class="metric">SOC R²<strong id="socR2">--</strong></div>
+          <div class="metric">SOC 最大误差<strong id="socMaxError">--</strong></div>
+          <div class="metric">SOH MAE<strong id="sohMae">--</strong></div>
+          <div class="metric">SOH RMSE<strong id="sohRmse">--</strong></div>
+          <div class="metric">SOH R²<strong id="sohR2">--</strong></div>
+          <div class="metric">SOH 最大误差<strong id="sohMaxError">--</strong></div>
+        </div>
+        <div id="metricNote" class="metricNote note">上传独立验证集后显示正式检验指标。</div>
         <div id="physicsGrid" class="physicsGrid"></div>
         <div class="charts">
           <canvas id="traceChart" width="640" height="300"></canvas>
@@ -1834,7 +2106,7 @@ HTML = r"""<!doctype html>
     }
 
     async function run(url, options) {
-      statusEl.textContent = '正在解析测试数据并执行 SOC/SOH 预测，请稍候...';
+      statusEl.textContent = '正在按照训练、验证、预测分区运行 SOC/SOH 模型，请稍候...';
       setLoading(true);
       document.querySelectorAll('button').forEach(b => b.disabled = true);
       try {
@@ -1842,12 +2114,8 @@ HTML = r"""<!doctype html>
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || '请求失败');
         render(data);
-<<<<<<< HEAD
-        statusEl.textContent = '训练完成，已刷新预测结果。';
-=======
-        statusEl.textContent = '预测完成，已刷新预测结果。';
+        statusEl.textContent = data.validation_metrics ? '训练完成，独立验证指标与预测结果已刷新。' : '预测完成，已刷新结果。';
         await new Promise(resolve => setTimeout(resolve, 420));
->>>>>>> a94ec78 (MVP界面优化+数据划分+SOC计算公式内嵌)
       } catch (err) {
         statusEl.textContent = '处理失败：' + err.message;
       } finally {
@@ -1865,13 +2133,14 @@ HTML = r"""<!doctype html>
 
     function render(data) {
       const preds = data.predictions || [];
-      document.getElementById('mSamples').textContent = data.samples || '--';
-      document.getElementById('mLoss').textContent = data.model_info?.ensemble_loss !== undefined ? fmt(data.model_info.ensemble_loss, 4) : (data.loss?.length ? fmt(data.loss[data.loss.length - 1], 4) : '--');
+      document.getElementById('mSamples').textContent = data.training_samples || '--';
+      document.getElementById('mValidationSamples').textContent = data.validation_samples || '--';
       const socs = preds.map(p => p.soc_pred).filter(v => v != null);
       const sohs = preds.map(p => p.soh_pred).filter(v => v != null);
       document.getElementById('mSoc').textContent = socs.length ? fmt(avg(socs), 1) + '%' : '--';
       document.getElementById('mSoh').textContent = sohs.length ? fmt(avg(sohs), 1) + '%' : '--';
       document.getElementById('sohNote').textContent = data.soh_note || '';
+      renderValidationMetrics(data);
       renderPhysics(preds);
       rowsEl.innerHTML = preds.map(p => `<tr>
         <td>${escapeHtml(p.name)}</td><td>${p.rows}</td><td>${fmt(p.soc_label, 1)}%</td>
@@ -1884,6 +2153,31 @@ HTML = r"""<!doctype html>
       </tr>`).join('');
       drawTrace(preds[0]);
       drawPreds(preds);
+    }
+    function renderValidationMetrics(data) {
+      const metrics = data.validation_metrics;
+      const status = document.getElementById('metricStatus');
+      const note = document.getElementById('metricNote');
+      const values = metrics ? {
+        socMae: metrics.soc.mae, socRmse: metrics.soc.rmse, socR2: metrics.soc.r2,
+        socMaxError: metrics.soc.max_abs_error,
+        sohMae: metrics.soh.mae, sohRmse: metrics.soh.rmse, sohR2: metrics.soh.r2,
+        sohMaxError: metrics.soh.max_abs_error
+      } : {};
+      ['socMae', 'socRmse', 'socMaxError', 'sohMae', 'sohRmse', 'sohMaxError'].forEach(id => {
+        document.getElementById(id).textContent = values[id] == null ? '--' : fmt(values[id], 2) + '%';
+      });
+      ['socR2', 'sohR2'].forEach(id => {
+        document.getElementById(id).textContent = values[id] == null ? '--' : fmt(values[id], 3);
+      });
+      if (!metrics) {
+        status.textContent = '等待验证集';
+        note.textContent = '上传独立验证集后显示 MAE、RMSE、R² 与最大误差。';
+        return;
+      }
+      status.textContent = metrics.scope.formal_ready ? '正式验证就绪' : '代理校验';
+      const split = data.split_info || {};
+      note.textContent = `训练 ${split.train_files || 0} 个文件，验证 ${split.validation_files || 0} 个文件，预测 ${split.prediction_files || 0} 个文件。${data.metric_note || ''}`;
     }
     function avg(arr) { return arr.reduce((a,b) => a + b, 0) / arr.length; }
     function minOf(arr, key) { const vals = arr.map(p => p[key]).filter(v => v != null && !Number.isNaN(v)); return vals.length ? Math.min(...vals) : null; }
@@ -1985,32 +2279,51 @@ class Handler(BaseHTTPRequestHandler):
             return
         self.send_error(404)
 
+    @staticmethod
+    def _store_upload_group(
+        form: cgi.FieldStorage, field_name: str, temp_dir: Path
+    ) -> list[str]:
+        fields = form[field_name] if field_name in form else []
+        if not isinstance(fields, list):
+            fields = [fields]
+        saved: list[str] = []
+        group_dir = temp_dir / field_name
+        group_dir.mkdir(parents=True, exist_ok=True)
+        for field in fields:
+            if not getattr(field, "filename", ""):
+                continue
+            suffix = Path(field.filename).suffix.lower()
+            if suffix not in {".xlsx", ".xls", ".xlsm", ".csv", ".mat"}:
+                raise ValueError(f"不支持的文件类型：{suffix}")
+            target = group_dir / (Path(field.filename).stem[:80] + suffix)
+            with target.open("wb") as fh:
+                fh.write(field.file.read())
+            saved.append(str(target))
+        return saved
+
     def do_POST(self) -> None:
         try:
             if self.path == "/api/default":
-                existing = default_test_files()
-                if not existing:
+                train_paths, validation_paths, prediction_paths = default_partition()
+                if not train_paths:
                     raise ValueError("没有找到默认 LFP 样例文件。")
-                self._send_json(run_pipeline(existing))
+                self._send_json(run_partitioned_pipeline(train_paths, validation_paths, prediction_paths))
                 return
             if self.path == "/api/predict":
                 form = cgi.FieldStorage(fp=self.rfile, headers=self.headers, environ={"REQUEST_METHOD": "POST"})
-                fields = form["files"] if "files" in form else []
-                if not isinstance(fields, list):
-                    fields = [fields]
-                saved: list[str] = []
                 temp_dir = Path(tempfile.mkdtemp(prefix="lfp_mvp_"))
-                for field in fields:
-                    if not getattr(field, "filename", ""):
-                        continue
-                    suffix = Path(field.filename).suffix
-                    target = temp_dir / (Path(field.filename).stem[:80] + suffix)
-                    with target.open("wb") as fh:
-                        fh.write(field.file.read())
-                    saved.append(str(target))
-                if not saved:
-                    raise ValueError("请至少上传一个 XLSX、CSV 或 MAT 文件。")
-                self._send_json(run_pipeline(saved))
+                train_paths = self._store_upload_group(form, "train_files", temp_dir)
+                validation_paths = self._store_upload_group(form, "validation_files", temp_dir)
+                prediction_paths = self._store_upload_group(form, "prediction_files", temp_dir)
+                if train_paths:
+                    if not validation_paths and not prediction_paths:
+                        raise ValueError("请至少提供验证集或预测集，以输出检验指标或预测结果。")
+                    self._send_json(run_partitioned_pipeline(train_paths, validation_paths, prediction_paths))
+                    return
+                legacy_paths = self._store_upload_group(form, "files", temp_dir)
+                if not legacy_paths:
+                    raise ValueError("请上传训练集，并可补充验证集与预测集文件。")
+                self._send_json(run_pipeline(legacy_paths))
                 return
             self.send_error(404)
         except Exception as exc:
