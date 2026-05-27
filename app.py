@@ -9,6 +9,7 @@ import struct
 import tempfile
 import zlib
 from dataclasses import dataclass
+from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
@@ -42,6 +43,12 @@ DEFAULT_FILES = [
 
 FEATURES = ["time_s", "current_a", "voltage_v", "temperature_c", "charge_ah"]
 ROOT_DIR = Path(__file__).resolve().parent
+PROCESSED_DIR = ROOT_DIR / "processed_data"
+MODEL_DIR = ROOT_DIR / "models"
+PAIR_DATA_FILES = [
+    r"C:\Users\Lenovo\Desktop\battery_dataset_collection\finaldata_6and8.mat",
+    r"C:\Users\Lenovo\Desktop\battery_dataset_collection\finaldata_4.mat",
+]
 
 
 def default_test_files() -> list[str]:
@@ -53,7 +60,6 @@ def default_test_files() -> list[str]:
         candidates.extend(ROOT_DIR.glob(pattern))
     lfp_first = sorted(candidates, key=lambda p: ("LFP" not in p.name.upper(), p.name))
     return [str(p) for p in lfp_first[:6]]
-PROCESSED_DIR = ROOT_DIR / "processed_data"
 
 
 @dataclass
@@ -1019,8 +1025,12 @@ def calculate_validation_metrics(
     window_names: list[str],
     y_true: np.ndarray,
     y_pred: np.ndarray,
+    include_proxy_soc: bool = False,
 ) -> dict[str, Any]:
-    explicit_soc_names = {record.name for record in records if record.soc_source in {"filename_label", "row_label"}}
+    soc_sources = {"filename_label", "row_label"}
+    if include_proxy_soc:
+        soc_sources.add("physics_proxy")
+    explicit_soc_names = {record.name for record in records if record.soc_source in soc_sources}
     soh_names = {record.name for record in records if record.soh_source in {"capacity_proxy", "row_label"}}
     formal_soc_names = {record.name for record in records if record.soc_source == "row_label"}
     formal_soh_names = {record.name for record in records if record.soh_source == "row_label"}
@@ -1033,9 +1043,14 @@ def calculate_validation_metrics(
             "validation_files": len(records),
             "soc_label_files": len(explicit_soc_names),
             "soh_label_files": len(soh_names),
-            "soc_basis": "逐点 SOC 真值列" if formal_soc_names else ("文件名中的实验 SOC 标签" if explicit_soc_names else "无独立 SOC 标签"),
+            "soc_basis": (
+                "逐点 SOC 真值列"
+                if formal_soc_names
+                else ("物理量推算 SOC 代理标签" if include_proxy_soc and explicit_soc_names else ("文件名中的实验 SOC 标签" if explicit_soc_names else "无独立 SOC 标签"))
+            ),
             "soh_basis": "逐点 SOH 真值列" if formal_soh_names else ("可用容量/额定容量代理标签" if soh_names else "无独立 SOH 标签"),
             "formal_ready": bool(formal_soc_names and formal_soh_names),
+            "proxy_comparison": bool(include_proxy_soc and not (formal_soc_names and formal_soh_names)),
             "formal_requirement": "需提供独立测得的逐时刻 SOC 与循环容量衰减 SOH 真值标签",
         },
     }
@@ -1080,20 +1095,167 @@ def predictions_for_records(
     return predictions
 
 
+def persist_champion_model(
+    lstm_model: NumpyLSTMRegressor,
+    transformer_model: NumpyTransformerRegressor,
+    scaler: dict[str, list[float]],
+    calibration: dict[str, dict[str, float]],
+    train_records: list[BatteryRecord],
+    validation_records: list[BatteryRecord],
+    model_info: dict[str, Any],
+    selection: dict[str, Any],
+) -> dict[str, Any]:
+    MODEL_DIR.mkdir(parents=True, exist_ok=True)
+    weights_path = MODEL_DIR / "champion_lstm_transformer.npz"
+    np.savez_compressed(
+        weights_path,
+        lstm_W=lstm_model.W,
+        lstm_b=lstm_model.b,
+        lstm_Wy=lstm_model.Wy,
+        lstm_by=lstm_model.by,
+        transformer_W_in=transformer_model.W_in,
+        transformer_b_in=transformer_model.b_in,
+        transformer_Wq=transformer_model.Wq,
+        transformer_Wk=transformer_model.Wk,
+        transformer_Wv=transformer_model.Wv,
+        transformer_Wo=transformer_model.Wo,
+        transformer_Wff1=transformer_model.Wff1,
+        transformer_bff1=transformer_model.bff1,
+        transformer_Wff2=transformer_model.Wff2,
+        transformer_bff2=transformer_model.bff2,
+        transformer_head_coef=transformer_model.head_coef,
+        scaler_mean=np.asarray(scaler["mean"], dtype=float),
+        scaler_std=np.asarray(scaler["std"], dtype=float),
+        soc_cal=np.asarray([calibration["soc"]["a"], calibration["soc"]["b"]], dtype=float),
+        soh_cal=np.asarray([calibration["soh"]["a"], calibration["soh"]["b"]], dtype=float),
+    )
+    training_files: list[str] = []
+    for record in train_records:
+        output = MODEL_DIR / f"champion_training_{safe_filename(record.name)}.csv"
+        exported = record.data.copy()
+        exported.insert(0, "source_file", record.name)
+        exported.insert(1, "data_role", "champion_train")
+        exported.to_csv(output, index=False, encoding="utf-8-sig")
+        training_files.append(str(output))
+    metadata = {
+        "saved_at": datetime.now().isoformat(timespec="seconds"),
+        "model_name": "LSTM + Transformer Encoder ensemble",
+        "selection": selection,
+        "features": FEATURES,
+        "training_sources": [record.name for record in train_records],
+        "validation_sources": [record.name for record in validation_records],
+        "model_info": model_info,
+        "weights_path": str(weights_path),
+        "training_files": training_files,
+        "label_warning": "本次 finaldata 数据不含独立 SOC/SOH 真值，冠军选择依据物理代理一致性分数，不属于正式精度结论。",
+    }
+    metadata_path = MODEL_DIR / "champion_metadata.json"
+    metadata_path.write_text(json.dumps(metadata, ensure_ascii=False, indent=2), encoding="utf-8")
+    return {
+        "weights_path": str(weights_path),
+        "metadata_path": str(metadata_path),
+        "training_files": training_files,
+        "saved_at": metadata["saved_at"],
+    }
+
+
+def run_champion_prediction(prediction_paths: list[str]) -> dict[str, Any]:
+    weights_path = MODEL_DIR / "champion_lstm_transformer.npz"
+    metadata_path = MODEL_DIR / "champion_metadata.json"
+    if not weights_path.exists() or not metadata_path.exists():
+        raise ValueError("尚未生成冠军模型；请先运行双向交叉检验。")
+    if not prediction_paths:
+        raise ValueError("请上传需要由冠军模型预测的数据文件。")
+    metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+    with np.load(weights_path) as bundle:
+        lstm_model = NumpyLSTMRegressor(
+            input_dim=len(FEATURES),
+            hidden_dim=int(bundle["lstm_Wy"].shape[0]),
+            output_dim=int(bundle["lstm_Wy"].shape[1]),
+        )
+        lstm_model.W = bundle["lstm_W"]
+        lstm_model.b = bundle["lstm_b"]
+        lstm_model.Wy = bundle["lstm_Wy"]
+        lstm_model.by = bundle["lstm_by"]
+        transformer_model = NumpyTransformerRegressor(
+            input_dim=len(FEATURES),
+            model_dim=int(bundle["transformer_W_in"].shape[1]),
+            heads=int(bundle["transformer_Wq"].shape[0]),
+            output_dim=int(bundle["transformer_head_coef"].shape[1]),
+        )
+        transformer_model.W_in = bundle["transformer_W_in"]
+        transformer_model.b_in = bundle["transformer_b_in"]
+        transformer_model.Wq = bundle["transformer_Wq"]
+        transformer_model.Wk = bundle["transformer_Wk"]
+        transformer_model.Wv = bundle["transformer_Wv"]
+        transformer_model.Wo = bundle["transformer_Wo"]
+        transformer_model.Wff1 = bundle["transformer_Wff1"]
+        transformer_model.bff1 = bundle["transformer_bff1"]
+        transformer_model.Wff2 = bundle["transformer_Wff2"]
+        transformer_model.bff2 = bundle["transformer_bff2"]
+        transformer_model.head_coef = bundle["transformer_head_coef"]
+        scaler = {"mean": bundle["scaler_mean"].tolist(), "std": bundle["scaler_std"].tolist()}
+        calibration = {
+            "soc": {"a": float(bundle["soc_cal"][0]), "b": float(bundle["soc_cal"][1])},
+            "soh": {"a": float(bundle["soh_cal"][0]), "b": float(bundle["soh_cal"][1])},
+        }
+    records = load_records(prediction_paths)
+    prediction_x, prediction_names = make_feature_windows(records)
+    x_std = transform_with_scaler(prediction_x, scaler)
+    model_info = metadata["model_info"]
+    lstm_weight = float(model_info["lstm_weight"])
+    transformer_weight = float(model_info["transformer_weight"])
+    raw = lstm_model.predict(x_std) * lstm_weight + transformer_model.predict(x_std) * transformer_weight
+    predictions = predictions_for_records(
+        records, average_by_record(prediction_names, raw), calibration["soc"], calibration["soh"]
+    )
+    return {
+        "features": FEATURES,
+        "window": int(prediction_x.shape[1]),
+        "samples": int(prediction_x.shape[0]),
+        "training_samples": None,
+        "validation_samples": None,
+        "prediction_samples": int(prediction_x.shape[0]),
+        "loss": [],
+        "model_info": model_info,
+        "calibration": calibration,
+        "split_info": {"train_files": 0, "validation_files": 0, "prediction_files": len(prediction_paths)},
+        "validation_metrics": None,
+        "predictions": predictions,
+        "metric_note": "当前结果使用已保存的冠军模型直接推理，不重新训练。",
+        "soh_note": "当前预测使用双向代理选优后的冠军模型；未含独立 SOH 真值的数据仍应视为容量健康指数预测。",
+        "champion_active": True,
+        "model_artifact": {
+            "weights_path": str(weights_path),
+            "metadata_path": str(metadata_path),
+            "training_files": metadata.get("training_files", []),
+            "saved_at": metadata.get("saved_at"),
+        },
+    }
+
+
 def run_partitioned_pipeline(
-    train_paths: list[str], validation_paths: list[str], prediction_paths: list[str]
+    train_paths: list[str],
+    validation_paths: list[str],
+    prediction_paths: list[str],
+    *,
+    include_proxy_soc: bool = False,
+    save_processed: bool = True,
+    champion_selection: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     if not train_paths:
         raise ValueError("训练集不能为空；请先提供用于拟合模型的数据文件。")
     train_records = load_records(train_paths)
     validation_records = load_records(validation_paths) if validation_paths else []
     prediction_records = load_records(prediction_paths) if prediction_paths else []
-    processed_manifest = (
-        save_processed_records(train_records, "train")
-        + save_processed_records(validation_records, "validation")
-        + save_processed_records(prediction_records, "prediction")
-    )
-    write_processed_manifest(processed_manifest)
+    processed_manifest = []
+    if save_processed:
+        processed_manifest = (
+            save_processed_records(train_records, "train")
+            + save_processed_records(validation_records, "validation")
+            + save_processed_records(prediction_records, "prediction")
+        )
+        write_processed_manifest(processed_manifest)
     train_x, train_y, train_window_names = make_windows(train_records)
     train_x_std, _, scaler = standardize(train_x, train_x)
     lstm_model = NumpyLSTMRegressor(input_dim=len(FEATURES), hidden_dim=14, output_dim=2)
@@ -1134,7 +1296,7 @@ def run_partitioned_pipeline(
         validation_raw = predict(transform_with_scaler(validation_x, scaler))
         validation_adjusted = calibrated_windows(validation_raw, soc_cal, soh_cal)
         validation_metrics = calculate_validation_metrics(
-            validation_records, validation_names, validation_y, validation_adjusted
+            validation_records, validation_names, validation_y, validation_adjusted, include_proxy_soc
         )
         validation_predictions = predictions_for_records(
             validation_records, average_by_record(validation_names, validation_raw), soc_cal, soh_cal
@@ -1152,6 +1314,27 @@ def run_partitioned_pipeline(
     else:
         predictions = validation_predictions
         prediction_samples = validation_samples
+    model_info = {
+        "name": "LSTM + Transformer Encoder ensemble",
+        "lstm_loss": lstm_loss,
+        "transformer_loss": transformer_loss,
+        "transformer_train_loss": transformer_train_loss,
+        "ensemble_loss": ensemble_loss,
+        "lstm_weight": float(lstm_weight / (lstm_weight + transformer_weight)),
+        "transformer_weight": float(transformer_weight / (lstm_weight + transformer_weight)),
+    }
+    model_artifact = None
+    if champion_selection is not None:
+        model_artifact = persist_champion_model(
+            lstm_model,
+            transformer_model,
+            scaler,
+            {"soc": soc_cal, "soh": soh_cal},
+            train_records,
+            validation_records,
+            model_info,
+            champion_selection,
+        )
     return {
         "features": FEATURES,
         "window": int(train_x.shape[1]),
@@ -1160,15 +1343,7 @@ def run_partitioned_pipeline(
         "validation_samples": validation_samples,
         "prediction_samples": prediction_samples,
         "loss": [float(v) for v in losses],
-        "model_info": {
-            "name": "LSTM + Transformer Encoder ensemble",
-            "lstm_loss": lstm_loss,
-            "transformer_loss": transformer_loss,
-            "transformer_train_loss": transformer_train_loss,
-            "ensemble_loss": ensemble_loss,
-            "lstm_weight": float(lstm_weight / (lstm_weight + transformer_weight)),
-            "transformer_weight": float(transformer_weight / (lstm_weight + transformer_weight)),
-        },
+        "model_info": model_info,
         "scaler": scaler,
         "calibration": {"soc": soc_cal, "soh": soh_cal},
         "processed_files": processed_manifest,
@@ -1183,10 +1358,15 @@ def run_partitioned_pipeline(
         "validation_metrics": validation_metrics,
         "validation_predictions": validation_predictions,
         "predictions": predictions,
+        "model_artifact": model_artifact,
         "metric_note": (
             "验证集已检测到逐点 SOC/SOH 真值列，本次 MAE、RMSE、R² 与最大绝对误差可作为独立正式指标。"
             if validation_metrics and validation_metrics["scope"]["formal_ready"]
-            else "SOC 指标仅统计验证集中含标签的窗口；当前 SOH 若来自容量代理仅用于流程检验，接入逐点 SOC/SOH 真值后才能作为完整正式指标。"
+            else (
+                "本次双向比较使用物理量推算 SOC 与容量代理 SOH 作为一致性指标，仅用于两组数据选优；接入逐点真值后才能作为正式精度。"
+                if include_proxy_soc
+                else "SOC 指标仅统计验证集中含标签的窗口；当前 SOH 若来自容量代理仅用于流程检验，接入逐点 SOC/SOH 真值后才能作为完整正式指标。"
+            )
         ),
         "soh_note": "SOH 优先使用文件名容量或容量 Q 的可用容量估计；若文件缺少额定容量和循环老化标签，则显示为容量健康指数基线，后续可接入真实 SOH 标签替换。",
     }
@@ -1207,6 +1387,144 @@ def default_partition() -> tuple[list[str], list[str], list[str]]:
     withheld = set(validation + prediction)
     train = [path for path in existing if path not in withheld]
     return train, validation, prediction
+
+
+def comparison_score(metrics: dict[str, Any] | None) -> float:
+    if not metrics:
+        return float("inf")
+    rmse_values = [
+        metrics[target]["rmse"]
+        for target in ("soc", "soh")
+        if metrics[target]["rmse"] is not None
+    ]
+    return float(np.mean(rmse_values)) if rmse_values else float("inf")
+
+
+def run_bidirectional_comparison(group_a: list[str], group_b: list[str]) -> dict[str, Any]:
+    if not group_a or not group_b:
+        raise ValueError("双向检验需要同时提供 A 组与 B 组数据。")
+    directions = [
+        ("A 组训练 / B 组检验", group_a, group_b),
+        ("B 组训练 / A 组检验", group_b, group_a),
+    ]
+    experiments = []
+    for label, train_paths, validation_paths in directions:
+        result = run_partitioned_pipeline(
+            train_paths,
+            validation_paths,
+            [],
+            include_proxy_soc=True,
+            save_processed=False,
+        )
+        experiments.append(
+            {
+                "label": label,
+                "train_sources": [Path(path).name for path in train_paths],
+                "validation_sources": [Path(path).name for path in validation_paths],
+                "score": comparison_score(result["validation_metrics"]),
+                "result": result,
+            }
+        )
+    winner_index = int(np.argmin([experiment["score"] for experiment in experiments]))
+    winner = experiments[winner_index]
+    _, winner_train, winner_validation = directions[winner_index]
+    selection = {
+        "comparison_type": "bidirectional_proxy_consistency",
+        "winner": winner["label"],
+        "winner_score": winner["score"],
+        "candidate_scores": {experiment["label"]: experiment["score"] for experiment in experiments},
+    }
+    champion_result = run_partitioned_pipeline(
+        winner_train,
+        winner_validation,
+        [],
+        include_proxy_soc=True,
+        save_processed=False,
+        champion_selection=selection,
+    )
+    return {
+        "comparison_type": "bidirectional_proxy_consistency",
+        "experiments": experiments,
+        "champion": {
+            "index": winner_index,
+            "label": winner["label"],
+            "score": winner["score"],
+            "train_sources": winner["train_sources"],
+            "validation_sources": winner["validation_sources"],
+            "artifact": champion_result["model_artifact"],
+            "result": champion_result,
+        },
+        "note": "两份 MAT 数据均未检测到独立 SOC/SOH 真值；选择依据物理代理一致性 RMSE 综合分，分数越低越适合作为当前模型训练基线。",
+    }
+
+
+def publish_training_event(event: dict[str, Any]) -> dict[str, Any]:
+    try:
+        from tools.training_reporting import publish_training_event as publish
+
+        return publish(ROOT_DIR, event)
+    except Exception as exc:
+        return {"error": f"训练已完成，但日志生成失败：{exc}"}
+
+
+def record_comparison_training(result: dict[str, Any], title: str) -> dict[str, Any]:
+    champion = result["champion"]
+    experiments = []
+    for item in result["experiments"]:
+        metrics = item["result"]["validation_metrics"]
+        experiments.append(
+            {
+                "label": item["label"],
+                "train_sources": item["train_sources"],
+                "validation_sources": item["validation_sources"],
+                "score": item["score"],
+                "soc_rmse": metrics["soc"]["rmse"],
+                "soh_rmse": metrics["soh"]["rmse"],
+                "soc_mae": metrics["soc"]["mae"],
+                "soh_mae": metrics["soh"]["mae"],
+                "validation_samples": item["result"]["validation_samples"],
+            }
+        )
+    validation_series = {}
+    validation_predictions = champion["result"].get("validation_predictions") or []
+    if validation_predictions:
+        validation_series = validation_predictions[0].get("series", {})
+    return publish_training_event(
+        {
+            "type": "bidirectional_comparison",
+            "title": title,
+            "experiments": experiments,
+            "champion": {
+                "label": champion["label"],
+                "score": champion["score"],
+                "train_sources": champion["train_sources"],
+                "validation_sources": champion["validation_sources"],
+                "artifact": champion["artifact"],
+                "validation_series": validation_series,
+            },
+        }
+    )
+
+
+def record_partitioned_training(
+    result: dict[str, Any],
+    title: str,
+    train_paths: list[str],
+    validation_paths: list[str],
+    prediction_paths: list[str],
+) -> dict[str, Any]:
+    return publish_training_event(
+        {
+            "type": "partitioned_training",
+            "title": title,
+            "train_sources": [Path(path).name for path in train_paths],
+            "validation_sources": [Path(path).name for path in validation_paths],
+            "prediction_sources": [Path(path).name for path in prediction_paths],
+            "metrics": result.get("validation_metrics"),
+            "model_info": result.get("model_info"),
+            "metric_note": result.get("metric_note"),
+        }
+    )
 
 
 def fit_linear_calibration(pairs: list[tuple[float, float | None]]) -> dict[str, float]:
@@ -1578,6 +1896,125 @@ HTML = r"""<!doctype html>
       color: #6c4b00;
       font-weight: 800;
     }
+    .comparePanel {
+      grid-column: 1 / -1;
+      margin-top: 18px;
+      background:
+        linear-gradient(110deg, rgba(9,30,34,.93), rgba(13,74,71,.9) 48%, rgba(22,49,70,.9)),
+        repeating-linear-gradient(90deg, rgba(32,236,196,.08) 0 1px, transparent 1px 32px);
+      color: #ebfffb;
+    }
+    .comparePanel:after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background:
+        linear-gradient(90deg, transparent 0 18%, rgba(32,236,196,.1) 18% 18.2%, transparent 18.2%),
+        radial-gradient(circle at 92% 14%, rgba(108,198,255,.2), transparent 21%);
+    }
+    .compareHead {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    .comparePanel h2 { color: #ecfffb; margin: 0; text-shadow: 0 0 17px rgba(32,236,196,.42); }
+    .championBadge {
+      border: 1px solid rgba(231,184,79,.7);
+      color: #ffe49c;
+      background: rgba(231,184,79,.12);
+      border-radius: 6px;
+      padding: 7px 10px;
+      font: 700 12px var(--mono-font);
+    }
+    .compareUpload {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(230px, 1fr)) auto;
+      gap: 10px;
+      align-items: end;
+    }
+    .compareUpload label { color: #d9fcf5; }
+    .compareUpload input[type=file] {
+      color: #d9fcf5;
+      background: rgba(5,25,31,.32);
+      border-color: rgba(32,236,196,.45);
+    }
+    .experimentGrid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(260px, 1fr));
+      gap: 12px;
+      margin-top: 16px;
+    }
+    .experimentCard {
+      border: 1px solid rgba(32,236,196,.32);
+      border-radius: 8px;
+      padding: 13px;
+      min-height: 128px;
+      background: rgba(255,255,255,.08);
+    }
+    .experimentCard.winner {
+      border-color: rgba(231,184,79,.9);
+      box-shadow: inset 0 0 22px rgba(231,184,79,.13), 0 0 14px rgba(231,184,79,.12);
+    }
+    .experimentCard h3 {
+      margin: 0 0 8px;
+      color: #fff;
+      font-size: 15px;
+      font-family: var(--display-font);
+    }
+    .experimentScore { color: #ffe49c; font: 800 22px var(--mono-font); }
+    .experimentMeasures {
+      display: flex;
+      gap: 14px;
+      margin-top: 9px;
+      color: #c4eae4;
+      font-size: 12px;
+    }
+    .experimentMeasures strong { display: block; color: white; font: 700 17px var(--mono-font); }
+    .comparisonView {
+      display: grid;
+      grid-template-columns: minmax(320px, 1fr) minmax(255px, .55fr);
+      gap: 12px;
+      margin-top: 12px;
+    }
+    .championPredict {
+      display: grid;
+      grid-template-columns: minmax(250px, 1fr) auto;
+      align-items: end;
+      gap: 10px;
+      margin-top: 14px;
+      padding-top: 12px;
+      border-top: 1px solid rgba(32,236,196,.2);
+    }
+    .championPredict label { color: #d9fcf5; }
+    .championPredict input[type=file] {
+      color: #d9fcf5;
+      background: rgba(5,25,31,.32);
+      border-color: rgba(108,198,255,.48);
+    }
+    .comparePanel canvas {
+      background: rgba(248,255,253,.96);
+      height: 236px;
+    }
+    .artifactPanel {
+      padding: 14px;
+      border-radius: 8px;
+      border: 1px solid rgba(108,198,255,.28);
+      background: rgba(255,255,255,.07);
+      color: #d9fcf5;
+      line-height: 1.65;
+      font-size: 13px;
+    }
+    .artifactPanel strong {
+      display: block;
+      color: #ffe49c;
+      font-family: var(--display-font);
+      font-size: 16px;
+    }
+    .artifactPanel code { color: #9ffbe9; word-break: break-all; }
+    .compareNote { color: #b7d9d4; }
     .panel > * { position: relative; z-index: 1; }
     .panel { padding: 18px; }
     h2 { margin: 0 0 14px; font-size: 19px; text-shadow: 2px 2px 0 rgba(231,184,79,.2); font-family: var(--display-font); letter-spacing: .04em; }
@@ -1888,7 +2325,7 @@ HTML = r"""<!doctype html>
     }
     @media (max-width: 900px) {
       header, main { grid-template-columns: 1fr; }
-      .metrics, .validationMetrics, .charts, .physicsGrid { grid-template-columns: 1fr; }
+      .metrics, .validationMetrics, .charts, .physicsGrid, .compareUpload, .experimentGrid, .comparisonView, .championPredict { grid-template-columns: 1fr; }
       .school { width: fit-content; }
     }
   </style>
@@ -2022,6 +2459,45 @@ HTML = r"""<!doctype html>
           <tbody id="rows"></tbody>
         </table>
       </section>
+      <section class="panel comparePanel">
+        <div class="compareHead">
+          <h2>双向交叉检验实验台</h2>
+          <span id="championBadge" class="championBadge">CHAMPION MODEL / 待运行</span>
+        </div>
+        <form id="comparisonForm" class="compareUpload">
+          <div>
+            <label for="group_a">A 组数据</label>
+            <input id="group_a" name="group_a" type="file" multiple required accept=".xlsx,.xls,.xlsm,.csv,.mat" />
+          </div>
+          <div>
+            <label for="group_b">B 组数据</label>
+            <input id="group_b" name="group_b" type="file" multiple required accept=".xlsx,.xls,.xlsm,.csv,.mat" />
+          </div>
+          <div class="actions">
+            <button type="submit">双向检验并保存冠军</button>
+            <button id="runFinalPair" class="secondary" type="button">载入 finaldata 对比</button>
+          </div>
+        </form>
+        <div id="experimentGrid" class="experimentGrid">
+          <div class="experimentCard"><h3>A 组训练 / B 组检验</h3><span class="experimentScore">--</span></div>
+          <div class="experimentCard"><h3>B 组训练 / A 组检验</h3><span class="experimentScore">--</span></div>
+        </div>
+        <div class="comparisonView">
+          <canvas id="compareChart" width="760" height="280"></canvas>
+          <div id="artifactPanel" class="artifactPanel">
+            <strong>模型存储状态</strong>
+            尚未选择冠军训练数据。
+          </div>
+        </div>
+        <form id="championPredictForm" class="championPredict">
+          <div>
+            <label for="champion_prediction_files">冠军模型预测数据</label>
+            <input id="champion_prediction_files" name="champion_prediction_files" type="file" multiple required accept=".xlsx,.xls,.xlsm,.csv,.mat" />
+          </div>
+          <button type="submit">调用冠军模型预测</button>
+        </form>
+        <p id="compareNote" class="note compareNote"></p>
+      </section>
     </main>
   </div>
   <script>
@@ -2114,7 +2590,8 @@ HTML = r"""<!doctype html>
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || '请求失败');
         render(data);
-        statusEl.textContent = data.validation_metrics ? '训练完成，独立验证指标与预测结果已刷新。' : '预测完成，已刷新结果。';
+        const logText = data.training_log?.event_id ? ` 已归档 ${data.training_log.event_id}。` : '';
+        statusEl.textContent = (data.validation_metrics ? '训练完成，独立验证指标与预测结果已刷新。' : '预测完成，已刷新结果。') + logText;
         await new Promise(resolve => setTimeout(resolve, 420));
       } catch (err) {
         statusEl.textContent = '处理失败：' + err.message;
@@ -2130,6 +2607,53 @@ HTML = r"""<!doctype html>
       run('/api/predict', { method: 'POST', body: fd });
     });
     document.getElementById('runDefault').addEventListener('click', () => run('/api/default', { method: 'POST' }));
+    document.getElementById('comparisonForm').addEventListener('submit', (event) => {
+      event.preventDefault();
+      runComparison('/api/compare', { method: 'POST', body: new FormData(event.currentTarget) });
+    });
+    document.getElementById('runFinalPair').addEventListener('click', () => runComparison('/api/finaldata-comparison', { method: 'POST' }));
+    document.getElementById('championPredictForm').addEventListener('submit', (event) => {
+      event.preventDefault();
+      runChampionPrediction(new FormData(event.currentTarget));
+    });
+
+    async function runComparison(url, options) {
+      statusEl.textContent = '正在执行两种训练方向并选择冠军模型，请稍候...';
+      setLoading(true);
+      document.querySelectorAll('button').forEach(b => b.disabled = true);
+      try {
+        const res = await fetch(url, options);
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || '对比实验失败');
+        renderComparison(data);
+        render(data.champion.result);
+        const logText = data.training_log?.event_id ? ` 日志编号：${data.training_log.event_id}。` : '';
+        statusEl.textContent = '双向检验完成，冠军训练数据与模型权重已经保存。' + logText;
+        await new Promise(resolve => setTimeout(resolve, 420));
+      } catch (err) {
+        statusEl.textContent = '处理失败：' + err.message;
+      } finally {
+        setLoading(false);
+        document.querySelectorAll('button').forEach(b => b.disabled = false);
+      }
+    }
+    async function runChampionPrediction(body) {
+      statusEl.textContent = '正在载入冠军模型并推理新数据...';
+      setLoading(true);
+      document.querySelectorAll('button').forEach(b => b.disabled = true);
+      try {
+        const res = await fetch('/api/champion-predict', { method: 'POST', body });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || '冠军模型推理失败');
+        render(data);
+        statusEl.textContent = '冠军模型推理完成，本次未重新训练。';
+      } catch (err) {
+        statusEl.textContent = '处理失败：' + err.message;
+      } finally {
+        setLoading(false);
+        document.querySelectorAll('button').forEach(b => b.disabled = false);
+      }
+    }
 
     function render(data) {
       const preds = data.predictions || [];
@@ -2178,6 +2702,34 @@ HTML = r"""<!doctype html>
       status.textContent = metrics.scope.formal_ready ? '正式验证就绪' : '代理校验';
       const split = data.split_info || {};
       note.textContent = `训练 ${split.train_files || 0} 个文件，验证 ${split.validation_files || 0} 个文件，预测 ${split.prediction_files || 0} 个文件。${data.metric_note || ''}`;
+    }
+    function renderComparison(data) {
+      const winner = data.champion;
+      const cards = data.experiments || [];
+      document.getElementById('championBadge').textContent = `CHAMPION / ${winner.label} / ${fmt(winner.score, 2)}`;
+      document.getElementById('experimentGrid').innerHTML = cards.map((experiment, index) => {
+        const m = experiment.result.validation_metrics;
+        return `<div class="experimentCard ${index === winner.index ? 'winner' : ''}">
+          <h3>${escapeHtml(experiment.label)} ${index === winner.index ? '/ 已入模' : ''}</h3>
+          <div class="experimentScore">${fmt(experiment.score, 2)} <small>综合 RMSE</small></div>
+          <div class="experimentMeasures">
+            <span>SOC RMSE<strong>${fmt(m.soc.rmse, 2)}%</strong></span>
+            <span>SOH RMSE<strong>${fmt(m.soh.rmse, 2)}%</strong></span>
+            <span>窗口<strong>${experiment.result.validation_samples}</strong></span>
+          </div>
+        </div>`;
+      }).join('');
+      const artifact = winner.artifact || {};
+      const log = data.training_log || {};
+      document.getElementById('artifactPanel').innerHTML = `<strong>冠军模型已固化</strong>
+        训练来源：${winner.train_sources.map(escapeHtml).join(', ')}<br>
+        检验来源：${winner.validation_sources.map(escapeHtml).join(', ')}<br>
+        权重文件：<code>${escapeHtml(artifact.weights_path || '--')}</code><br>
+        数据快照：<code>${escapeHtml((artifact.training_files || []).join(', ') || '--')}</code><br>
+        训练日志：<code>${escapeHtml(log.docx_path || '--')}</code><br>
+        PNG 图组：<code>${escapeHtml((log.figures || []).join(', ') || '--')}</code>`;
+      document.getElementById('compareNote').textContent = data.note || '';
+      drawComparison(cards, winner.index);
     }
     function avg(arr) { return arr.reduce((a,b) => a + b, 0) / arr.length; }
     function minOf(arr, key) { const vals = arr.map(p => p[key]).filter(v => v != null && !Number.isNaN(v)); return vals.length ? Math.min(...vals) : null; }
@@ -2254,6 +2806,31 @@ HTML = r"""<!doctype html>
       ctx.fillStyle = '#1f8a70'; ctx.fillText('SOC', 50, h - 12);
       ctx.fillStyle = '#b27a11'; ctx.fillText('SOH', 104, h - 12);
     }
+    function drawComparison(experiments, winnerIndex) {
+      const canvas = document.getElementById('compareChart'), ctx = canvas.getContext('2d'), w = canvas.width, h = canvas.height;
+      drawAxes(ctx, w, h, '双向交叉检验 / 代理 RMSE 越低越好');
+      if (!experiments.length) return;
+      const values = experiments.flatMap(item => [item.result.validation_metrics.soc.rmse || 0, item.result.validation_metrics.soh.rmse || 0]);
+      const ceiling = Math.max(...values, 1) * 1.18;
+      experiments.forEach((item, i) => {
+        const start = 92 + i * 292;
+        const soc = item.result.validation_metrics.soc.rmse || 0;
+        const soh = item.result.validation_metrics.soh.rmse || 0;
+        [[soc, '#20b494', 'SOC'], [soh, '#e7b84f', 'SOH']].forEach(([value, color, name], j) => {
+          const x = start + j * 68;
+          const barH = Number(value) / ceiling * (h - 102);
+          ctx.fillStyle = String(color);
+          ctx.fillRect(x, h - 52 - barH, 48, barH);
+          ctx.fillStyle = '#244a43';
+          ctx.font = '12px Cascadia Mono, Consolas';
+          ctx.fillText(`${fmt(value, 1)}%`, x, h - 60 - barH);
+          ctx.fillText(String(name), x + 8, h - 34);
+        });
+        ctx.fillStyle = i === winnerIndex ? '#b27a11' : '#36524a';
+        ctx.font = 'bold 13px Microsoft YaHei, Arial';
+        ctx.fillText(i === winnerIndex ? `试验 ${i + 1} / 冠军` : `试验 ${i + 1}`, start, h - 10);
+      });
+    }
   </script>
 </body>
 </html>"""
@@ -2307,7 +2884,34 @@ class Handler(BaseHTTPRequestHandler):
                 train_paths, validation_paths, prediction_paths = default_partition()
                 if not train_paths:
                     raise ValueError("没有找到默认 LFP 样例文件。")
-                self._send_json(run_partitioned_pipeline(train_paths, validation_paths, prediction_paths))
+                result = run_partitioned_pipeline(train_paths, validation_paths, prediction_paths)
+                result["training_log"] = record_partitioned_training(
+                    result, "内置分区演示训练", train_paths, validation_paths, prediction_paths
+                )
+                self._send_json(result)
+                return
+            if self.path == "/api/finaldata-comparison":
+                missing = [path for path in PAIR_DATA_FILES if not Path(path).exists()]
+                if missing:
+                    raise ValueError("未找到双向实验数据：" + "、".join(Path(path).name for path in missing))
+                result = run_bidirectional_comparison([PAIR_DATA_FILES[0]], [PAIR_DATA_FILES[1]])
+                result["training_log"] = record_comparison_training(result, "finaldata 双向代理一致性选优训练")
+                self._send_json(result)
+                return
+            if self.path == "/api/compare":
+                form = cgi.FieldStorage(fp=self.rfile, headers=self.headers, environ={"REQUEST_METHOD": "POST"})
+                temp_dir = Path(tempfile.mkdtemp(prefix="lfp_comparison_"))
+                group_a = self._store_upload_group(form, "group_a", temp_dir)
+                group_b = self._store_upload_group(form, "group_b", temp_dir)
+                result = run_bidirectional_comparison(group_a, group_b)
+                result["training_log"] = record_comparison_training(result, "用户上传数据双向选优训练")
+                self._send_json(result)
+                return
+            if self.path == "/api/champion-predict":
+                form = cgi.FieldStorage(fp=self.rfile, headers=self.headers, environ={"REQUEST_METHOD": "POST"})
+                temp_dir = Path(tempfile.mkdtemp(prefix="lfp_champion_"))
+                prediction_paths = self._store_upload_group(form, "champion_prediction_files", temp_dir)
+                self._send_json(run_champion_prediction(prediction_paths))
                 return
             if self.path == "/api/predict":
                 form = cgi.FieldStorage(fp=self.rfile, headers=self.headers, environ={"REQUEST_METHOD": "POST"})
@@ -2318,12 +2922,20 @@ class Handler(BaseHTTPRequestHandler):
                 if train_paths:
                     if not validation_paths and not prediction_paths:
                         raise ValueError("请至少提供验证集或预测集，以输出检验指标或预测结果。")
-                    self._send_json(run_partitioned_pipeline(train_paths, validation_paths, prediction_paths))
+                    result = run_partitioned_pipeline(train_paths, validation_paths, prediction_paths)
+                    result["training_log"] = record_partitioned_training(
+                        result, "用户上传分区训练", train_paths, validation_paths, prediction_paths
+                    )
+                    self._send_json(result)
                     return
                 legacy_paths = self._store_upload_group(form, "files", temp_dir)
                 if not legacy_paths:
                     raise ValueError("请上传训练集，并可补充验证集与预测集文件。")
-                self._send_json(run_pipeline(legacy_paths))
+                result = run_pipeline(legacy_paths)
+                result["training_log"] = record_partitioned_training(
+                    result, "兼容模式单组训练", legacy_paths, [], legacy_paths
+                )
+                self._send_json(result)
                 return
             self.send_error(404)
         except Exception as exc:
