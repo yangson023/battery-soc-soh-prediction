@@ -2943,7 +2943,9 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main() -> None:
-    port = int(os.environ.get("PORT", "8000"))
+    port = int(os.environ.get("PORT", "8001"))
+    if port == 8000 and os.environ.get("ALLOW_LEGACY_PORT") != "1":
+        raise RuntimeError("端口 8000 已停用以避免访问旧版页面，请使用 http://127.0.0.1:8001/。")
     server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     print(f"磷酸铁锂 SOC/SOH MVP 已启动：http://127.0.0.1:{port}")
     server.serve_forever()
