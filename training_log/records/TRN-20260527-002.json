@@ -1,0 +1,61 @@
+{
+  "type": "partitioned_training",
+  "title": "用户上传分区训练",
+  "train_sources": [
+    "finaldata_4.mat"
+  ],
+  "validation_sources": [
+    "finaldata_6and8.mat"
+  ],
+  "prediction_sources": [
+    "B0005.mat"
+  ],
+  "metrics": {
+    "soc": {
+      "count": 0,
+      "mae": null,
+      "rmse": null,
+      "r2": null,
+      "max_abs_error": null
+    },
+    "soh": {
+      "count": 49,
+      "mae": 1.6281929453877702,
+      "rmse": 1.7079819250420551,
+      "r2": null,
+      "max_abs_error": 2.641878163386309
+    },
+    "scope": {
+      "validation_files": 1,
+      "soc_label_files": 0,
+      "soh_label_files": 1,
+      "soc_basis": "无独立 SOC 标签",
+      "soh_basis": "可用容量/额定容量代理标签",
+      "formal_ready": false,
+      "proxy_comparison": false,
+      "formal_requirement": "需提供独立测得的逐时刻 SOC 与循环容量衰减 SOH 真值标签"
+    }
+  },
+  "model_info": {
+    "name": "LSTM + Transformer Encoder ensemble",
+    "lstm_loss": 0.0011874241408539015,
+    "transformer_loss": 7.470473678682055e-06,
+    "transformer_train_loss": 7.470473678682055e-06,
+    "ensemble_loss": 7.470457004751832e-06,
+    "lstm_weight": 5.079844311363603e-05,
+    "transformer_weight": 0.9999492015568864
+  },
+  "metric_note": "SOC 指标仅统计验证集中含标签的窗口；当前 SOH 若来自容量代理仅用于流程检验，接入逐点 SOC/SOH 真值后才能作为完整正式指标。",
+  "timestamp": "2026-05-27T16:41:25",
+  "event_id": "TRN-20260527-002",
+  "summary": "本次训练完成。验证集 SOC RMSE 为 --% ，SOH RMSE 为 1.708% 。",
+  "interpretation": "SOC 指标仅统计验证集中含标签的窗口；当前 SOH 若来自容量代理仅用于流程检验，接入逐点 SOC/SOH 真值后才能作为完整正式指标。",
+  "next_steps": [
+    "P0：确认验证集含独立真值标签，确保指标可作为正式结果。",
+    "P1：观察下一次训练与本次 RMSE 的变化，避免仅依赖训练损失选择模型。"
+  ],
+  "figures": [
+    "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\training_log\\figures\\TRN-20260527-002_metrics_overview.png"
+  ],
+  "history_figure": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\training_log\\figures\\training_history_overview.png"
+}

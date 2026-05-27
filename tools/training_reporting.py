@@ -475,6 +475,9 @@ def publish_training_event(workspace: str | Path, event: dict[str, Any]) -> dict
     _write_markdown(history, markdown_path)
     docx_path = log_dir / "SOC_SOH_模型训练日志.docx"
     _build_docx(history, docx_path)
+    from tools.development_log import append_training_recommendations
+
+    development_suggestions = append_training_recommendations(workspace, event)
     return {
         "event_id": event["event_id"],
         "record_path": str(record_path),
@@ -483,4 +486,5 @@ def publish_training_event(workspace: str | Path, event: dict[str, Any]) -> dict
         "docx_path": str(docx_path),
         "figures": figures + [str(history_figure)],
         "render_dir": str(render_dir),
+        "development_suggestions": development_suggestions,
     }

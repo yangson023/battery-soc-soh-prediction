@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import cgi
 import json
 import math
 import os
@@ -10,6 +9,8 @@ import tempfile
 import zlib
 from dataclasses import dataclass
 from datetime import datetime
+from email.parser import BytesParser
+from email.policy import default as email_policy
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
@@ -1036,6 +1037,9 @@ def calculate_validation_metrics(
     formal_soh_names = {record.name for record in records if record.soh_source == "row_label"}
     soc_mask = np.asarray([name in explicit_soc_names for name in window_names], dtype=bool)
     soh_mask = np.asarray([name in soh_names for name in window_names], dtype=bool)
+    formal_ready = bool(records) and all(
+        record.soc_source == "row_label" and record.soh_source == "row_label" for record in records
+    )
     return {
         "soc": regression_metrics(y_true[soc_mask, 0] * 100.0, y_pred[soc_mask, 0] * 100.0),
         "soh": regression_metrics(y_true[soh_mask, 1] * 100.0, y_pred[soh_mask, 1] * 100.0),
@@ -1049,10 +1053,86 @@ def calculate_validation_metrics(
                 else ("物理量推算 SOC 代理标签" if include_proxy_soc and explicit_soc_names else ("文件名中的实验 SOC 标签" if explicit_soc_names else "无独立 SOC 标签"))
             ),
             "soh_basis": "逐点 SOH 真值列" if formal_soh_names else ("可用容量/额定容量代理标签" if soh_names else "无独立 SOH 标签"),
-            "formal_ready": bool(formal_soc_names and formal_soh_names),
-            "proxy_comparison": bool(include_proxy_soc and not (formal_soc_names and formal_soh_names)),
-            "formal_requirement": "需提供独立测得的逐时刻 SOC 与循环容量衰减 SOH 真值标签",
+            "formal_ready": formal_ready,
+            "proxy_comparison": bool(include_proxy_soc and not formal_ready),
+            "formal_requirement": "正式评价要求验证集内全部文件均提供独立测得的逐时刻 SOC 与循环容量衰减 SOH 真值标签",
         },
+    }
+
+
+def label_credibility(record: BatteryRecord, role: str) -> dict[str, Any]:
+    soc_truth = record.soc_source == "row_label"
+    soh_truth = record.soh_source == "row_label"
+    if soc_truth and soh_truth:
+        grade, score, title = "A", 100, "正式真值"
+        note = "SOC 与 SOH 均来自逐点实测标签，可用于正式实验指标。"
+    elif soc_truth or soh_truth:
+        grade, score, title = "B", 80, "部分真值"
+        note = "仅部分目标具有逐点真值，可正式评价对应目标。"
+    elif record.soc_source == "filename_label" or record.soh_source == "capacity_proxy":
+        grade, score, title = "C", 55, "实验代理"
+        note = "标签由文件工况或容量关系获得，仅适合辅助检验与选优。"
+    else:
+        grade, score, title = "D", 30, "推算参考"
+        note = "缺少可核验真值，只可用于预测展示或物理一致性检查。"
+    return {
+        "name": record.name,
+        "role": role,
+        "grade": grade,
+        "score": score,
+        "title": title,
+        "soc_source": record.soc_source,
+        "soh_source": record.soh_source,
+        "formal_eligible": bool(soc_truth and soh_truth and role == "validation"),
+        "note": note,
+    }
+
+
+def label_credibility_report(
+    train_records: list[BatteryRecord],
+    validation_records: list[BatteryRecord],
+    prediction_records: list[BatteryRecord],
+) -> dict[str, Any]:
+    records = (
+        [label_credibility(record, "train") for record in train_records]
+        + [label_credibility(record, "validation") for record in validation_records]
+        + [label_credibility(record, "prediction") for record in prediction_records]
+    )
+    validation = [item for item in records if item["role"] == "validation"]
+    return {
+        "records": records,
+        "grade_counts": {grade: sum(item["grade"] == grade for item in records) for grade in ("A", "B", "C", "D")},
+        "validation_average": float(np.mean([item["score"] for item in validation])) if validation else None,
+        "formal_validation_files": sum(item["formal_eligible"] for item in validation),
+        "legend": {
+            "A": "SOC/SOH 逐点真值",
+            "B": "单目标真值",
+            "C": "文件工况或容量代理",
+            "D": "物理推算或无标签",
+        },
+    }
+
+
+def formal_evaluation_status(metrics: dict[str, Any] | None) -> dict[str, Any]:
+    if not metrics:
+        return {
+            "state": "waiting",
+            "title": "等待独立验证集",
+            "reportable": False,
+            "message": "提供标注验证数据后，系统将判定指标能否进入正式实验报告。",
+        }
+    if metrics["scope"]["formal_ready"]:
+        return {
+            "state": "formal",
+            "title": "正式实验评价已就绪",
+            "reportable": True,
+            "message": "SOC 与 SOH 均发现逐点真值，MAE、RMSE、R² 和最大绝对误差可用于报告。",
+        }
+    return {
+        "state": "auxiliary",
+        "title": "当前为辅助评价",
+        "reportable": False,
+        "message": "现有验证标签含代理量；结果可支持模型筛选，但不能表述为正式预测精度。",
     }
 
 
@@ -1061,6 +1141,26 @@ def calibration_reference(record: BatteryRecord, target: str) -> float | None:
     if raw_col in record.data:
         return float(record.data[raw_col].mean())
     return getattr(record, target)
+
+
+def fit_training_calibration(
+    records: list[BatteryRecord],
+    window_names: list[str],
+    train_preds: np.ndarray,
+) -> dict[str, dict[str, float]]:
+    raw_by_name = average_by_record(window_names, train_preds)
+    pairs: dict[str, list[tuple[float, float]]] = {"soc": [], "soh": []}
+    for record in records:
+        if record.name not in raw_by_name:
+            continue
+        for index, target in enumerate(("soc", "soh")):
+            reference = calibration_reference(record, target)
+            if reference is not None:
+                pairs[target].append((raw_by_name[record.name][index] * 100.0, reference))
+    return {
+        "soc": fit_linear_calibration(pairs["soc"]),
+        "soh": fit_linear_calibration(pairs["soh"]),
+    }
 
 
 def predictions_for_records(
@@ -1221,6 +1321,9 @@ def run_champion_prediction(prediction_paths: list[str]) -> dict[str, Any]:
         "calibration": calibration,
         "split_info": {"train_files": 0, "validation_files": 0, "prediction_files": len(prediction_paths)},
         "validation_metrics": None,
+        "formal_evaluation": formal_evaluation_status(None),
+        "label_credibility": label_credibility_report([], [], records),
+        "baseline_comparison": [],
         "predictions": predictions,
         "metric_note": "当前结果使用已保存的冠军模型直接推理，不重新训练。",
         "soh_note": "当前预测使用双向代理选优后的冠军模型；未含独立 SOH 真值的数据仍应视为容量健康指数预测。",
@@ -1275,29 +1378,51 @@ def run_partitioned_pipeline(
 
     train_preds = predict(train_x_std)
     ensemble_loss = float(np.mean((train_preds - train_y) ** 2))
-    raw_train_by_name = average_by_record(train_window_names, train_preds)
-    soc_pairs = [
-        (raw_train_by_name[record.name][0] * 100.0, calibration_reference(record, "soc"))
-        for record in train_records
-        if record.name in raw_train_by_name and calibration_reference(record, "soc") is not None
-    ]
-    soh_pairs = [
-        (raw_train_by_name[record.name][1] * 100.0, calibration_reference(record, "soh"))
-        for record in train_records
-        if record.name in raw_train_by_name and calibration_reference(record, "soh") is not None
-    ]
-    soc_cal = fit_linear_calibration(soc_pairs)
-    soh_cal = fit_linear_calibration(soh_pairs)
+    calibrations = {
+        "LSTM": fit_training_calibration(train_records, train_window_names, lstm_train_preds),
+        "Transformer": fit_training_calibration(train_records, train_window_names, transformer_train_preds),
+        "LSTM + Transformer": fit_training_calibration(train_records, train_window_names, train_preds),
+    }
+    soc_cal = calibrations["LSTM + Transformer"]["soc"]
+    soh_cal = calibrations["LSTM + Transformer"]["soh"]
     validation_metrics = None
     validation_predictions: list[dict[str, Any]] = []
+    baseline_comparison: list[dict[str, Any]] = []
     validation_samples = 0
     if validation_records:
         validation_x, validation_y, validation_names = make_windows(validation_records)
-        validation_raw = predict(transform_with_scaler(validation_x, scaler))
+        validation_x_std = transform_with_scaler(validation_x, scaler)
+        validation_raw = predict(validation_x_std)
         validation_adjusted = calibrated_windows(validation_raw, soc_cal, soh_cal)
         validation_metrics = calculate_validation_metrics(
             validation_records, validation_names, validation_y, validation_adjusted, include_proxy_soc
         )
+        baseline_raw = {
+            "LSTM": lstm_model.predict(validation_x_std),
+            "Transformer": transformer_model.predict(validation_x_std),
+            "LSTM + Transformer": validation_raw,
+        }
+        for model_name, raw_values in baseline_raw.items():
+            model_cal = calibrations[model_name]
+            metrics = calculate_validation_metrics(
+                validation_records,
+                validation_names,
+                validation_y,
+                calibrated_windows(raw_values, model_cal["soc"], model_cal["soh"]),
+                include_proxy_soc,
+            )
+            baseline_comparison.append(
+                {
+                    "model": model_name,
+                    "metrics": metrics,
+                    "score": comparison_score(metrics),
+                    "calibration_basis": "仅由训练集拟合",
+                }
+            )
+        finite_scores = [item["score"] for item in baseline_comparison if math.isfinite(item["score"])]
+        best_score = min(finite_scores) if finite_scores else None
+        for item in baseline_comparison:
+            item["best"] = best_score is not None and abs(item["score"] - best_score) < 1e-12
         validation_predictions = predictions_for_records(
             validation_records, average_by_record(validation_names, validation_raw), soc_cal, soh_cal
         )
@@ -1356,6 +1481,9 @@ def run_partitioned_pipeline(
             "prediction_records": len(prediction_records),
         },
         "validation_metrics": validation_metrics,
+        "formal_evaluation": formal_evaluation_status(validation_metrics),
+        "label_credibility": label_credibility_report(train_records, validation_records, prediction_records),
+        "baseline_comparison": baseline_comparison,
         "validation_predictions": validation_predictions,
         "predictions": predictions,
         "model_artifact": model_artifact,
@@ -1523,6 +1651,9 @@ def record_partitioned_training(
             "metrics": result.get("validation_metrics"),
             "model_info": result.get("model_info"),
             "metric_note": result.get("metric_note"),
+            "formal_evaluation": result.get("formal_evaluation"),
+            "label_credibility": result.get("label_credibility"),
+            "baseline_comparison": result.get("baseline_comparison"),
         }
     )
 
@@ -1541,6 +1672,18 @@ def fit_linear_calibration(pairs: list[tuple[float, float | None]]) -> dict[str,
 
 def apply_linear_calibration(value: float, cal: dict[str, float]) -> float:
     return float(cal.get("a", 1.0) * value + cal.get("b", 0.0))
+
+
+def get_development_log() -> dict[str, Any]:
+    from tools.development_log import development_log_payload
+
+    return development_log_payload(ROOT_DIR)
+
+
+def save_development_suggestion(payload: dict[str, Any]) -> dict[str, Any]:
+    from tools.development_log import append_suggestion
+
+    return append_suggestion(ROOT_DIR, payload)
 
 
 HTML = r"""<!doctype html>
@@ -1689,6 +1832,20 @@ HTML = r"""<!doctype html>
       font-weight: 900;
     }
     .tagline { margin: 10px 0 0; color: var(--muted); max-width: 760px; line-height: 1.7; font-family: var(--tech-font); font-weight: 650; }
+    .devLogLink {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 12px;
+      padding: 8px 12px;
+      border: 1px solid rgba(31,138,112,.38);
+      border-radius: 6px;
+      color: #146855;
+      background: rgba(255,255,255,.64);
+      text-decoration: none;
+      font: 700 13px var(--tech-font);
+    }
+    .devLogLink:hover { border-color: var(--ginkgo); background: #fff; }
     .school {
       display: flex; align-items: center; gap: 10px; padding: 10px 14px;
       background: rgba(255,255,255,.74); border: 3px solid rgba(19,33,28,.76); border-radius: 8px;
@@ -2087,6 +2244,64 @@ HTML = r"""<!doctype html>
       border-radius: 6px;
       background: rgba(255,255,255,.7);
     }
+    .formalEvaluation {
+      margin-top: 11px;
+      padding: 11px 12px;
+      border-left: 4px solid #839690;
+      background: rgba(255,255,255,.75);
+      border-radius: 4px;
+      color: #29423b;
+    }
+    .formalEvaluation strong { display: block; font-family: var(--display-font); margin-bottom: 4px; }
+    .formalEvaluation.formal { border-left-color: #20a982; background: rgba(222,255,245,.86); }
+    .formalEvaluation.auxiliary { border-left-color: var(--ginkgo); background: rgba(255,246,219,.9); }
+    .assessmentGrid {
+      display: grid;
+      grid-template-columns: minmax(250px, 1.05fr) minmax(230px, .95fr);
+      gap: 14px;
+      margin-top: 14px;
+      padding-top: 14px;
+      border-top: 1px solid rgba(32,236,196,.27);
+    }
+    .assessmentGrid h3 {
+      margin: 0 0 9px;
+      color: #effffb;
+      font: 700 15px var(--display-font);
+    }
+    .baselineRow, .credibilityItem {
+      display: grid;
+      align-items: center;
+      gap: 7px;
+      min-height: 42px;
+      padding: 7px 8px;
+      margin-bottom: 5px;
+      border-bottom: 1px solid rgba(255,255,255,.22);
+      background: rgba(255,255,255,.12);
+      color: #effffb;
+      font-size: 12px;
+    }
+    .baselineRow { grid-template-columns: minmax(110px, 1.15fr) repeat(2, minmax(62px, .65fr)) 40px; }
+    .baselineRow.header { min-height: 28px; background: transparent; color: #b8dcd7; font: 700 11px var(--mono-font); }
+    .baselineRow.best { border-left: 3px solid var(--ginkgo); }
+    .baselineRow strong { font: 700 13px var(--mono-font); color: #fff; }
+    .baselineRow.best strong:first-child { color: #ffe49c; }
+    .credibilityItem { grid-template-columns: 35px minmax(105px, 1fr) 72px; }
+    .grade {
+      width: 28px;
+      height: 28px;
+      display: inline-grid;
+      place-items: center;
+      border-radius: 5px;
+      color: #10251f;
+      background: #d7e6e0;
+      font: 800 16px var(--mono-font);
+    }
+    .grade.A { background: #6cf0c7; }
+    .grade.B { background: #a5e9db; }
+    .grade.C { background: #f5d06d; }
+    .grade.D { background: #ebaaa0; }
+    .credibilityItem small { color: #d1e6e1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .credibilityItem em { font-style: normal; color: #ffe49c; text-align: right; font: 700 11px var(--mono-font); }
     .physicsGrid {
       display: grid;
       grid-template-columns: repeat(4, minmax(120px, 1fr));
@@ -2325,7 +2540,7 @@ HTML = r"""<!doctype html>
     }
     @media (max-width: 900px) {
       header, main { grid-template-columns: 1fr; }
-      .metrics, .validationMetrics, .charts, .physicsGrid, .compareUpload, .experimentGrid, .comparisonView, .championPredict { grid-template-columns: 1fr; }
+      .metrics, .validationMetrics, .charts, .physicsGrid, .compareUpload, .experimentGrid, .comparisonView, .championPredict, .assessmentGrid { grid-template-columns: 1fr; }
       .school { width: fit-content; }
     }
   </style>
@@ -2395,6 +2610,7 @@ HTML = r"""<!doctype html>
       <div>
         <h1>混动汽车磷酸铁锂电池 SOC / SOH 预测</h1>
         <p class="tagline">面向SOC和SOH预测的MVP：请上传XLSX,CSV或MAT文件形式数据</p>
+        <a class="devLogLink" href="/development-log">查看优化建议与开发日志 &gt;</a>
       </div>
       <div class="school"><span class="panda"><span class="headset"></span><span class="visor"></span><span class="eye left"></span><span class="eye right"></span><span class="nose"></span><span class="mouth"></span><span class="blush left"></span><span class="blush right"></span><span class="spark"></span><span class="batteryBadge"></span></span>泥电新能源弱智实验平台</div>
     </header>
@@ -2448,6 +2664,21 @@ HTML = r"""<!doctype html>
           <div class="metric">SOH 最大误差<strong id="sohMaxError">--</strong></div>
         </div>
         <div id="metricNote" class="metricNote note">上传独立验证集后显示正式检验指标。</div>
+        <div id="formalEvaluation" class="formalEvaluation waiting">
+          <strong>等待独立验证集</strong>
+          <span>系统将在标签检查后确认指标是否可以用于正式实验报告。</span>
+        </div>
+        <div class="assessmentGrid">
+          <div>
+            <h3>基线模型对比 / 同一验证集</h3>
+            <div class="baselineRow header"><span>MODEL</span><span>SOC RMSE</span><span>SOH RMSE</span><span>选优</span></div>
+            <div id="baselineRows"><div class="baselineRow"><span>等待训练结果</span><strong>--</strong><strong>--</strong><span></span></div></div>
+          </div>
+          <div>
+            <h3>标签可信度 / 验证数据</h3>
+            <div id="credibilityRows"><div class="credibilityItem"><span class="grade D">-</span><small>等待验证文件</small><em>--</em></div></div>
+          </div>
+        </div>
         <div id="physicsGrid" class="physicsGrid"></div>
         <div class="charts">
           <canvas id="traceChart" width="640" height="300"></canvas>
@@ -2665,6 +2896,7 @@ HTML = r"""<!doctype html>
       document.getElementById('mSoh').textContent = sohs.length ? fmt(avg(sohs), 1) + '%' : '--';
       document.getElementById('sohNote').textContent = data.soh_note || '';
       renderValidationMetrics(data);
+      renderAssessment(data);
       renderPhysics(preds);
       rowsEl.innerHTML = preds.map(p => `<tr>
         <td>${escapeHtml(p.name)}</td><td>${p.rows}</td><td>${fmt(p.soc_label, 1)}%</td>
@@ -2702,6 +2934,36 @@ HTML = r"""<!doctype html>
       status.textContent = metrics.scope.formal_ready ? '正式验证就绪' : '代理校验';
       const split = data.split_info || {};
       note.textContent = `训练 ${split.train_files || 0} 个文件，验证 ${split.validation_files || 0} 个文件，预测 ${split.prediction_files || 0} 个文件。${data.metric_note || ''}`;
+    }
+    function renderAssessment(data) {
+      const formal = data.formal_evaluation || {
+        state: 'waiting',
+        title: '等待独立验证集',
+        message: '提供标注验证数据后，系统将判定指标能否进入正式实验报告。'
+      };
+      const banner = document.getElementById('formalEvaluation');
+      banner.className = `formalEvaluation ${formal.state}`;
+      banner.innerHTML = `<strong>${escapeHtml(formal.title)}</strong><span>${escapeHtml(formal.message)}</span>`;
+
+      const baselines = data.baseline_comparison || [];
+      document.getElementById('baselineRows').innerHTML = baselines.length ? baselines.map(item => {
+        const soc = item.metrics.soc.rmse;
+        const soh = item.metrics.soh.rmse;
+        return `<div class="baselineRow ${item.best ? 'best' : ''}">
+          <strong>${escapeHtml(item.model)}</strong>
+          <span>${soc == null ? '--' : fmt(soc, 2) + '%'}</span>
+          <span>${soh == null ? '--' : fmt(soh, 2) + '%'}</span>
+          <span>${item.best ? 'BEST' : ''}</span>
+        </div>`;
+      }).join('') : '<div class="baselineRow"><span>等待训练结果</span><strong>--</strong><strong>--</strong><span></span></div>';
+
+      const labels = (data.label_credibility?.records || []).filter(item => item.role === 'validation');
+      document.getElementById('credibilityRows').innerHTML = labels.length ? labels.map(item => `
+        <div class="credibilityItem" title="${escapeHtml(item.note)}">
+          <span class="grade ${item.grade}">${item.grade}</span>
+          <small>${escapeHtml(item.name)}</small>
+          <em>${escapeHtml(item.title)}</em>
+        </div>`).join('') : '<div class="credibilityItem"><span class="grade D">-</span><small>等待验证文件</small><em>--</em></div>';
     }
     function renderComparison(data) {
       const winner = data.champion;
@@ -2836,50 +3098,308 @@ HTML = r"""<!doctype html>
 </html>"""
 
 
+DEVELOPMENT_LOG_HTML = r"""<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SOC / SOH 模型优化开发日志</title>
+  <style>
+    :root {
+      --ink: #16362f;
+      --muted: #60766f;
+      --jade: #1e816b;
+      --gold: #dca83c;
+      --paper: rgba(255, 255, 251, .9);
+      --line: rgba(31, 100, 84, .16);
+      --display: "YouYuan", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+      --mono: "Cascadia Mono", "Consolas", monospace;
+      font-family: "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      color: var(--ink);
+      background: #fbfaf4 url('/assets/development_log_background.png') center / cover fixed no-repeat;
+    }
+    body:before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      z-index: -1;
+      background: linear-gradient(90deg, rgba(255,255,248,.97) 0%, rgba(255,255,248,.9) 60%, rgba(255,255,248,.38) 100%);
+    }
+    .page { max-width: 1080px; margin: 0 auto; padding: 30px 28px 60px; }
+    header { max-width: 760px; padding-bottom: 22px; border-bottom: 1px solid var(--line); }
+    .back { color: var(--jade); text-decoration: none; font: 700 13px var(--mono); }
+    h1 { margin: 19px 0 10px; font: 800 38px var(--display); letter-spacing: 0; }
+    .subtitle { margin: 0; color: var(--muted); line-height: 1.7; }
+    .stats { display: flex; gap: 26px; flex-wrap: wrap; margin-top: 25px; }
+    .stat { min-width: 92px; color: var(--muted); font-size: 12px; }
+    .stat strong { display: block; color: var(--ink); font: 800 26px var(--mono); }
+    .layout { display: grid; grid-template-columns: minmax(330px, 1fr) 285px; gap: 36px; margin-top: 28px; align-items: start; }
+    .filters { display: flex; gap: 7px; flex-wrap: wrap; margin-bottom: 21px; }
+    .filter {
+      border: 1px solid rgba(30,129,107,.25);
+      border-radius: 6px;
+      background: rgba(255,255,251,.7);
+      padding: 7px 11px;
+      cursor: pointer;
+      color: var(--jade);
+      font-weight: 700;
+    }
+    .filter.active { background: var(--jade); border-color: var(--jade); color: white; }
+    .day { margin: 0 0 25px; }
+    .day h2 { display: flex; align-items: center; gap: 12px; margin: 0 0 11px; font: 800 16px var(--mono); color: var(--jade); }
+    .day h2:after { content: ""; flex: 1; height: 1px; background: var(--line); }
+    .entry {
+      display: grid;
+      grid-template-columns: 55px minmax(180px, 1fr);
+      gap: 13px;
+      padding: 11px 0;
+      border-bottom: 1px dashed var(--line);
+    }
+    .priority {
+      height: 31px;
+      display: grid;
+      place-items: center;
+      border-radius: 5px;
+      color: white;
+      background: #89aaa1;
+      font: 800 13px var(--mono);
+    }
+    .priority.P0 { background: #d46b57; }
+    .priority.P1 { background: var(--gold); }
+    .priority.P2 { background: #429b84; }
+    .entry p { margin: 0 0 7px; line-height: 1.55; font-size: 14px; }
+    .meta { display: flex; gap: 9px; flex-wrap: wrap; color: var(--muted); font-size: 11px; }
+    .status { padding: 2px 6px; border-radius: 4px; background: rgba(30,129,107,.1); color: var(--jade); font-weight: 700; }
+    aside {
+      position: sticky;
+      top: 26px;
+      padding: 19px;
+      border: 1px solid rgba(30,129,107,.19);
+      border-radius: 8px;
+      background: var(--paper);
+      backdrop-filter: blur(5px);
+    }
+    aside h2 { margin: 0 0 5px; font: 800 18px var(--display); }
+    aside p { margin: 0 0 16px; color: var(--muted); line-height: 1.55; font-size: 12px; }
+    label { display: block; font-weight: 700; font-size: 12px; margin: 13px 0 6px; color: #36554d; }
+    textarea, select {
+      width: 100%;
+      border: 1px solid rgba(30,129,107,.28);
+      border-radius: 6px;
+      background: #fffef8;
+      color: var(--ink);
+      padding: 9px;
+      font: 13px/1.5 inherit;
+    }
+    textarea { min-height: 92px; resize: vertical; }
+    .selects { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+    button[type=submit] {
+      margin-top: 16px;
+      width: 100%;
+      min-height: 42px;
+      border: 0;
+      border-radius: 6px;
+      background: var(--jade);
+      color: white;
+      cursor: pointer;
+      font-weight: 700;
+    }
+    #formMessage { min-height: 20px; margin: 10px 0 0; color: var(--jade); font-size: 12px; }
+    @media (max-width: 760px) {
+      .page { padding: 22px 17px 42px; }
+      h1 { font-size: 29px; }
+      .layout { grid-template-columns: 1fr; }
+      aside { position: static; order: -1; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <header>
+      <a class="back" href="/">&lt; 返回 SOC / SOH 预测系统</a>
+      <h1>模型优化开发日志</h1>
+      <p class="subtitle">按生成时间沉淀训练结论与优化建议。训练日志自动提出的行动项会优先归档在这里，便于持续综合判断下一步实验方向。</p>
+      <div class="stats">
+        <div class="stat">累计建议<strong id="statTotal">--</strong></div>
+        <div class="stat">P0 优先项<strong id="statUrgent">--</strong></div>
+        <div class="stat">待推进<strong id="statOpen">--</strong></div>
+        <div class="stat">训练生成<strong id="statGenerated">--</strong></div>
+      </div>
+    </header>
+    <div class="layout">
+      <main>
+        <div class="filters" id="filters">
+          <button class="filter active" data-filter="all">全部</button>
+          <button class="filter" data-filter="P0">P0</button>
+          <button class="filter" data-filter="标签与评价">标签评价</button>
+          <button class="filter" data-filter="模型实验">模型实验</button>
+          <button class="filter" data-filter="数据扩展">数据扩展</button>
+        </div>
+        <div id="timeline"></div>
+      </main>
+      <aside>
+        <h2>记录新建议</h2>
+        <p>新的思路先在这里落档，再进入训练安排和结果复核。</p>
+        <form id="suggestionForm">
+          <label for="suggestText">建议内容</label>
+          <textarea id="suggestText" name="text" placeholder="例如：在 0°C 独立验证集比较融合权重稳定性。" required></textarea>
+          <div class="selects">
+            <div>
+              <label for="suggestCategory">类别</label>
+              <select id="suggestCategory" name="category">
+                <option>标签与评价</option>
+                <option>模型实验</option>
+                <option>数据扩展</option>
+                <option>数据治理</option>
+                <option>工程管理</option>
+              </select>
+            </div>
+            <div>
+              <label for="suggestPriority">优先级</label>
+              <select id="suggestPriority" name="priority">
+                <option>P0</option><option selected>P1</option><option>P2</option><option>P3</option>
+              </select>
+            </div>
+          </div>
+          <button type="submit">保存到开发日志</button>
+          <p id="formMessage"></p>
+        </form>
+      </aside>
+    </div>
+  </div>
+  <script>
+    const timeline = document.getElementById('timeline');
+    let entries = [], activeFilter = 'all';
+    const escapeHtml = value => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    const dateText = value => value.slice(0, 10);
+    async function loadLog() {
+      const response = await fetch('/api/development-log');
+      const data = await response.json();
+      entries = data.entries || [];
+      document.getElementById('statTotal').textContent = data.stats.total;
+      document.getElementById('statUrgent').textContent = data.stats.urgent;
+      document.getElementById('statOpen').textContent = data.stats.open;
+      document.getElementById('statGenerated').textContent = data.stats.training_generated;
+      renderTimeline();
+    }
+    function renderTimeline() {
+      const visible = entries.filter(entry => activeFilter === 'all' || entry.priority === activeFilter || entry.category === activeFilter);
+      const grouped = visible.reduce((groups, entry) => {
+        const date = dateText(entry.created_at);
+        (groups[date] ||= []).push(entry);
+        return groups;
+      }, {});
+      timeline.innerHTML = Object.keys(grouped).sort().reverse().map(date => `
+        <section class="day"><h2>${escapeHtml(date)}</h2>${grouped[date].map(entry => `
+          <article class="entry">
+            <span class="priority ${escapeHtml(entry.priority)}">${escapeHtml(entry.priority)}</span>
+            <div>
+              <p>${escapeHtml(entry.text)}</p>
+              <div class="meta"><span class="status">${escapeHtml(entry.status)}</span><span>${escapeHtml(entry.category)}</span><span>${escapeHtml(entry.source)}${entry.source_event_id ? ' / ' + escapeHtml(entry.source_event_id) : ''}</span></div>
+            </div>
+          </article>`).join('')}</section>`).join('') || '<p class="subtitle">当前筛选条件下暂无建议。</p>';
+    }
+    document.getElementById('filters').addEventListener('click', event => {
+      if (!event.target.matches('.filter')) return;
+      document.querySelectorAll('.filter').forEach(button => button.classList.remove('active'));
+      event.target.classList.add('active');
+      activeFilter = event.target.dataset.filter;
+      renderTimeline();
+    });
+    document.getElementById('suggestionForm').addEventListener('submit', async event => {
+      event.preventDefault();
+      const form = new FormData(event.currentTarget);
+      const response = await fetch('/api/development-log', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({text: form.get('text'), category: form.get('category'), priority: form.get('priority'), status: '待执行'})
+      });
+      const message = document.getElementById('formMessage');
+      if (!response.ok) {
+        const error = await response.json();
+        message.textContent = error.error || '保存失败';
+        return;
+      }
+      message.textContent = '建议已保存，并进入时间轴。';
+      event.currentTarget.reset();
+      await loadLog();
+    });
+    loadLog().catch(error => { timeline.textContent = '日志加载失败：' + error.message; });
+  </script>
+</body>
+</html>"""
+
+
 class Handler(BaseHTTPRequestHandler):
-    def _send_json(self, payload: dict[str, Any], status: int = 200) -> None:
-        data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    def _send_bytes(self, data: bytes, content_type: str, status: int = 200) -> None:
         self.send_response(status)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
         self.wfile.write(data)
 
+    def _send_json(self, payload: dict[str, Any], status: int = 200) -> None:
+        data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        self._send_bytes(data, "application/json; charset=utf-8", status)
+
     def do_GET(self) -> None:
-        if self.path == "/" or self.path.startswith("/?"):
-            data = HTML.encode("utf-8")
-            self.send_response(200)
-            self.send_header("Content-Type", "text/html; charset=utf-8")
-            self.send_header("Content-Length", str(len(data)))
-            self.end_headers()
-            self.wfile.write(data)
+        route = self.path.split("?", 1)[0]
+        if route == "/":
+            self._send_bytes(HTML.encode("utf-8"), "text/html; charset=utf-8")
+            return
+        if route == "/development-log":
+            self._send_bytes(DEVELOPMENT_LOG_HTML.encode("utf-8"), "text/html; charset=utf-8")
+            return
+        if route == "/api/development-log":
+            self._send_json(get_development_log())
+            return
+        if route == "/assets/development_log_background.png":
+            asset = ROOT_DIR / "assets" / "development_log_background.png"
+            if asset.exists():
+                self._send_bytes(asset.read_bytes(), "image/png")
+                return
+            self.send_error(404)
             return
         self.send_error(404)
 
-    @staticmethod
-    def _store_upload_group(
-        form: cgi.FieldStorage, field_name: str, temp_dir: Path
-    ) -> list[str]:
-        fields = form[field_name] if field_name in form else []
-        if not isinstance(fields, list):
-            fields = [fields]
-        saved: list[str] = []
-        group_dir = temp_dir / field_name
-        group_dir.mkdir(parents=True, exist_ok=True)
-        for field in fields:
-            if not getattr(field, "filename", ""):
+    def _store_uploads(self, temp_dir: Path) -> dict[str, list[str]]:
+        content_type = self.headers.get("Content-Type", "")
+        if "multipart/form-data" not in content_type:
+            raise ValueError("上传请求必须使用 multipart/form-data。")
+        content_length = int(self.headers.get("Content-Length", "0"))
+        body = self.rfile.read(content_length)
+        envelope = (
+            f"Content-Type: {content_type}\r\nMIME-Version: 1.0\r\n\r\n".encode("utf-8") + body
+        )
+        message = BytesParser(policy=email_policy).parsebytes(envelope)
+        saved: dict[str, list[str]] = {}
+        for part in message.iter_parts():
+            filename = part.get_filename()
+            field_name = part.get_param("name", header="content-disposition")
+            if not filename or not field_name:
                 continue
-            suffix = Path(field.filename).suffix.lower()
+            suffix = Path(filename).suffix.lower()
             if suffix not in {".xlsx", ".xls", ".xlsm", ".csv", ".mat"}:
                 raise ValueError(f"不支持的文件类型：{suffix}")
-            target = group_dir / (Path(field.filename).stem[:80] + suffix)
-            with target.open("wb") as fh:
-                fh.write(field.file.read())
-            saved.append(str(target))
+            group_dir = temp_dir / field_name
+            group_dir.mkdir(parents=True, exist_ok=True)
+            target = group_dir / (Path(filename).stem[:80] + suffix)
+            target.write_bytes(part.get_payload(decode=True) or b"")
+            saved.setdefault(field_name, []).append(str(target))
         return saved
 
     def do_POST(self) -> None:
         try:
+            if self.path == "/api/development-log":
+                content_length = int(self.headers.get("Content-Length", "0"))
+                payload = json.loads(self.rfile.read(content_length).decode("utf-8")) if content_length else {}
+                self._send_json({"entry": save_development_suggestion(payload)}, status=201)
+                return
             if self.path == "/api/default":
                 train_paths, validation_paths, prediction_paths = default_partition()
                 if not train_paths:
@@ -2899,26 +3419,26 @@ class Handler(BaseHTTPRequestHandler):
                 self._send_json(result)
                 return
             if self.path == "/api/compare":
-                form = cgi.FieldStorage(fp=self.rfile, headers=self.headers, environ={"REQUEST_METHOD": "POST"})
                 temp_dir = Path(tempfile.mkdtemp(prefix="lfp_comparison_"))
-                group_a = self._store_upload_group(form, "group_a", temp_dir)
-                group_b = self._store_upload_group(form, "group_b", temp_dir)
+                uploads = self._store_uploads(temp_dir)
+                group_a = uploads.get("group_a", [])
+                group_b = uploads.get("group_b", [])
                 result = run_bidirectional_comparison(group_a, group_b)
                 result["training_log"] = record_comparison_training(result, "用户上传数据双向选优训练")
                 self._send_json(result)
                 return
             if self.path == "/api/champion-predict":
-                form = cgi.FieldStorage(fp=self.rfile, headers=self.headers, environ={"REQUEST_METHOD": "POST"})
                 temp_dir = Path(tempfile.mkdtemp(prefix="lfp_champion_"))
-                prediction_paths = self._store_upload_group(form, "champion_prediction_files", temp_dir)
+                uploads = self._store_uploads(temp_dir)
+                prediction_paths = uploads.get("champion_prediction_files", [])
                 self._send_json(run_champion_prediction(prediction_paths))
                 return
             if self.path == "/api/predict":
-                form = cgi.FieldStorage(fp=self.rfile, headers=self.headers, environ={"REQUEST_METHOD": "POST"})
                 temp_dir = Path(tempfile.mkdtemp(prefix="lfp_mvp_"))
-                train_paths = self._store_upload_group(form, "train_files", temp_dir)
-                validation_paths = self._store_upload_group(form, "validation_files", temp_dir)
-                prediction_paths = self._store_upload_group(form, "prediction_files", temp_dir)
+                uploads = self._store_uploads(temp_dir)
+                train_paths = uploads.get("train_files", [])
+                validation_paths = uploads.get("validation_files", [])
+                prediction_paths = uploads.get("prediction_files", [])
                 if train_paths:
                     if not validation_paths and not prediction_paths:
                         raise ValueError("请至少提供验证集或预测集，以输出检验指标或预测结果。")
@@ -2928,7 +3448,7 @@ class Handler(BaseHTTPRequestHandler):
                     )
                     self._send_json(result)
                     return
-                legacy_paths = self._store_upload_group(form, "files", temp_dir)
+                legacy_paths = uploads.get("files", [])
                 if not legacy_paths:
                     raise ValueError("请上传训练集，并可补充验证集与预测集文件。")
                 result = run_pipeline(legacy_paths)
