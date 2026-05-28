@@ -1,0 +1,140 @@
+{
+  "event_id": "FEV-20260528-001",
+  "timestamp": "2026-05-28T19:18:50",
+  "title": "UConn-ISU-ILCC 首批 A 级独立验证正式评估",
+  "type": "formal_a_grade_validation",
+  "validation_sources": [
+    "validation_uconn_isu_ilcc_cell_02_rpt034_A_reference.csv",
+    "validation_uconn_isu_ilcc_cell_03_rpt037_A_reference.csv"
+  ],
+  "training_sources": [
+    "finaldata_6and8.mat"
+  ],
+  "results": [
+    {
+      "model": "Saved Champion Ensemble",
+      "metrics": {
+        "soc": {
+          "count": 98,
+          "mae": 24.729272840826344,
+          "rmse": 28.5787502688117,
+          "r2": -0.005946639977460144,
+          "max_abs_error": 50.32286229220992
+        },
+        "soh": {
+          "count": 98,
+          "mae": 16.812523467838304,
+          "rmse": 16.816926619829648,
+          "r2": -1906.849229274209,
+          "max_abs_error": 17.2049061325406
+        },
+        "scope": {
+          "validation_files": 2,
+          "soc_label_files": 2,
+          "soh_label_files": 2,
+          "soc_basis": "逐点 SOC 真值列",
+          "soh_basis": "逐点 SOH 真值列",
+          "formal_ready": true,
+          "proxy_comparison": false,
+          "formal_requirement": "正式评价要求验证集内全部文件均提供独立测得的逐时刻 SOC 与循环容量衰减 SOH 真值标签"
+        }
+      },
+      "score": 22.697838444320674,
+      "validation_windows": 98,
+      "training_sources": [
+        "finaldata_6and8.mat"
+      ],
+      "validation_sources": [
+        "validation_uconn_isu_ilcc_cell_02_rpt034_A_reference.csv",
+        "validation_uconn_isu_ilcc_cell_03_rpt037_A_reference.csv"
+      ],
+      "saved_at": "2026-05-26T21:01:26"
+    },
+    {
+      "model": "Retrained Transformer",
+      "metrics": {
+        "soc": {
+          "count": 98,
+          "mae": 24.72931120288135,
+          "rmse": 28.578873882069495,
+          "r2": -0.0059553421501648,
+          "max_abs_error": 50.324672692885976
+        },
+        "soh": {
+          "count": 98,
+          "mae": 16.812809776174298,
+          "rmse": 16.817212852788295,
+          "r2": -1906.9141750266938,
+          "max_abs_error": 17.205193421413924
+        },
+        "scope": {
+          "validation_files": 2,
+          "soc_label_files": 2,
+          "soh_label_files": 2,
+          "soc_basis": "逐点 SOC 真值列",
+          "soh_basis": "逐点 SOH 真值列",
+          "formal_ready": true,
+          "proxy_comparison": false,
+          "formal_requirement": "正式评价要求验证集内全部文件均提供独立测得的逐时刻 SOC 与循环容量衰减 SOH 真值标签"
+        }
+      },
+      "score": 22.698043367428895,
+      "validation_windows": 98,
+      "training_sources": [
+        "finaldata_6and8.mat"
+      ],
+      "validation_sources": [
+        "validation_uconn_isu_ilcc_cell_02_rpt034_A_reference.csv",
+        "validation_uconn_isu_ilcc_cell_03_rpt037_A_reference.csv"
+      ]
+    },
+    {
+      "model": "Retrained LSTM",
+      "metrics": {
+        "soc": {
+          "count": 98,
+          "mae": 27.99940530262764,
+          "rmse": 33.76669527867921,
+          "r2": -0.40431842766063397,
+          "max_abs_error": 66.30185773247894
+        },
+        "soh": {
+          "count": 98,
+          "mae": 13.636556388192993,
+          "rmse": 13.641990446882534,
+          "r2": -1254.4698128107236,
+          "max_abs_error": 14.021730137977627
+        },
+        "scope": {
+          "validation_files": 2,
+          "soc_label_files": 2,
+          "soh_label_files": 2,
+          "soc_basis": "逐点 SOC 真值列",
+          "soh_basis": "逐点 SOH 真值列",
+          "formal_ready": true,
+          "proxy_comparison": false,
+          "formal_requirement": "正式评价要求验证集内全部文件均提供独立测得的逐时刻 SOC 与循环容量衰减 SOH 真值标签"
+        }
+      },
+      "score": 23.70434286278087,
+      "validation_windows": 98,
+      "training_sources": [
+        "finaldata_6and8.mat"
+      ],
+      "validation_sources": [
+        "validation_uconn_isu_ilcc_cell_02_rpt034_A_reference.csv",
+        "validation_uconn_isu_ilcc_cell_03_rpt037_A_reference.csv"
+      ]
+    }
+  ],
+  "champion": "Saved Champion Ensemble",
+  "interpretation": "本次验证集含逐点 SOC 与循环 SOH 真值，属于可报告的正式独立验证；训练源仍主要来自代理标签，结果用于暴露当前模型跨数据集迁移差距。",
+  "next_steps": [
+    "P0：用 A 级验证集进行校准/迁移学习，降低 SOC 跨域误差。",
+    "P1：追加 cell_04 至 cell_08，验证不同循环工况下指标是否稳定。",
+    "P1：增加 SOC 分段误差与 SOH 健康阶段误差，定位 LFP 平台区间误差来源。"
+  ],
+  "figures": [
+    "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\formal_evaluation\\figures\\FEV-20260528-001_formal_metrics.png"
+  ]
+}

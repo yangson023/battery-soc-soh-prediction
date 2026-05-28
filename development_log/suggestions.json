@@ -163,7 +163,7 @@
     "created_at": "2026-05-28T19:09:00",
     "category": "模型实验",
     "priority": "P0",
-    "status": "待执行",
+    "status": "已完成",
     "text": "使用首批 A 级独立验证集重新评估当前冠军模型与 LSTM、Transformer 基线，输出正式 MAE/RMSE/R2。",
     "source": "生成后建议",
     "dedupe_key": "uconn-first-a-validation-formal-metrics"
@@ -177,5 +177,15 @@
     "text": "继续从 UConn-ISU-ILCC 中追加不同循环条件的 cell_04 至 cell_08，构建跨工况 A 级验证集。",
     "source": "生成后建议",
     "dedupe_key": "uconn-expand-a-validation-cells"
+  },
+  {
+    "id": "ADV-20260528-004",
+    "created_at": "2026-05-28T19:18:50",
+    "category": "模型实验",
+    "priority": "P0",
+    "status": "已完成",
+    "text": "完成首批 A 级独立验证正式评估：最佳模型为 Saved Champion Ensemble，结果已归档为 FEV-20260528-001。",
+    "source": "正式评估自动记录",
+    "dedupe_key": "FEV-20260528-001"
   }
 ]
