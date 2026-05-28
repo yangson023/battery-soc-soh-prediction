@@ -147,5 +147,35 @@
     "text": "在已输出 cell_id 和测量温度的基础上，补充 RPT 设定温度、倍率、测试设备与原始文件校验值，形成可复现实验台账。",
     "source": "实现后建议",
     "dedupe_key": "reference-next-provenance"
+  },
+  {
+    "id": "ADV-20260528-001",
+    "created_at": "2026-05-28T19:08:00",
+    "category": "标签与评价",
+    "priority": "P0",
+    "status": "已完成",
+    "text": "已从 UConn-ISU-ILCC RPT 数据生成首批两节独立 LFP 电芯 A 级验证集，系统确认 soc_source/soh_source 均为 row_label。",
+    "source": "当前迭代完成",
+    "dedupe_key": "uconn-first-a-validation-complete"
+  },
+  {
+    "id": "ADV-20260528-002",
+    "created_at": "2026-05-28T19:09:00",
+    "category": "模型实验",
+    "priority": "P0",
+    "status": "待执行",
+    "text": "使用首批 A 级独立验证集重新评估当前冠军模型与 LSTM、Transformer 基线，输出正式 MAE/RMSE/R2。",
+    "source": "生成后建议",
+    "dedupe_key": "uconn-first-a-validation-formal-metrics"
+  },
+  {
+    "id": "ADV-20260528-003",
+    "created_at": "2026-05-28T19:10:00",
+    "category": "数据扩展",
+    "priority": "P1",
+    "status": "待执行",
+    "text": "继续从 UConn-ISU-ILCC 中追加不同循环条件的 cell_04 至 cell_08，构建跨工况 A 级验证集。",
+    "source": "生成后建议",
+    "dedupe_key": "uconn-expand-a-validation-cells"
   }
 ]
