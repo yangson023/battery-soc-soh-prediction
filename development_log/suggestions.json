@@ -107,5 +107,45 @@
     "source": "训练日志自动提炼",
     "source_event_id": "TRN-20260527-002",
     "dedupe_key": "TRN-20260527-002-2"
+  },
+  {
+    "id": "ADV-20260527-004",
+    "created_at": "2026-05-27T21:46:00",
+    "category": "标签与评价",
+    "priority": "P0",
+    "status": "已完成",
+    "text": "建立参考标签生成器：基于完整 RPT 轨迹与 Q_BOL 生成 soc_raw_pct、soh_raw_pct，并输出可审计验证 CSV。",
+    "source": "当前迭代完成",
+    "dedupe_key": "reference-label-generator-complete"
+  },
+  {
+    "id": "ADV-20260527-005",
+    "created_at": "2026-05-27T21:47:00",
+    "category": "数据扩展",
+    "priority": "P0",
+    "status": "待执行",
+    "text": "导入至少两节从未参与训练的 LFP 电芯 RPT 数据，分别提供初始 Q_BOL 与衰减循环完整轨迹，生成首批 A 级独立验证集。",
+    "source": "实现后建议",
+    "dedupe_key": "reference-next-real-rpt"
+  },
+  {
+    "id": "ADV-20260527-006",
+    "created_at": "2026-05-27T21:48:00",
+    "category": "标签与评价",
+    "priority": "P1",
+    "status": "待执行",
+    "text": "在正式验证评价中增加 SOC 分段误差和 SOH 健康阶段误差，特别观察 LFP 中平台区间 SOC 误差。",
+    "source": "实现后建议",
+    "dedupe_key": "reference-next-stratified-metrics"
+  },
+  {
+    "id": "ADV-20260527-007",
+    "created_at": "2026-05-27T21:49:00",
+    "category": "数据治理",
+    "priority": "P1",
+    "status": "待执行",
+    "text": "在已输出 cell_id 和测量温度的基础上，补充 RPT 设定温度、倍率、测试设备与原始文件校验值，形成可复现实验台账。",
+    "source": "实现后建议",
+    "dedupe_key": "reference-next-provenance"
   }
 ]

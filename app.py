@@ -14,6 +14,7 @@ from email.policy import default as email_policy
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
+from urllib.parse import unquote
 
 import numpy as np
 import pandas as pd
@@ -46,6 +47,7 @@ FEATURES = ["time_s", "current_a", "voltage_v", "temperature_c", "charge_ah"]
 ROOT_DIR = Path(__file__).resolve().parent
 PROCESSED_DIR = ROOT_DIR / "processed_data"
 MODEL_DIR = ROOT_DIR / "models"
+REFERENCE_LABEL_DIR = ROOT_DIR / "reference_labels"
 PAIR_DATA_FILES = [
     r"C:\Users\Lenovo\Desktop\battery_dataset_collection\finaldata_6and8.mat",
     r"C:\Users\Lenovo\Desktop\battery_dataset_collection\finaldata_4.mat",
@@ -860,6 +862,139 @@ def add_physical_quantities(data: pd.DataFrame, capacity_ah: float | None = None
     df["soh_estimated_pct"] = np.clip(usable_capacity_ah / nominal_capacity * 100.0, 0, 120) if usable_capacity_ah > 1e-9 else np.nan
     df["internal_resistance_est_mohm"] = pd.Series(resistance).interpolate(limit_direction="both").fillna(0).to_numpy()
     return df
+
+
+def generate_reference_labels(
+    data: pd.DataFrame,
+    *,
+    source_name: str,
+    bol_capacity_ah: float,
+    cycle_index: str = "",
+    complete_reference_confirmed: bool = False,
+) -> tuple[pd.DataFrame, dict[str, Any]]:
+    if not complete_reference_confirmed:
+        raise ValueError("请确认上传文件为一次完整参考充电或放电轨迹，才能生成正式标签。")
+    if not np.isfinite(bol_capacity_ah) or bol_capacity_ah <= 0:
+        raise ValueError("Q_BOL 必须为大于 0 的初始参考容量（Ah）。")
+    if len(data) < 28:
+        raise ValueError(f"{source_name} 数据点不足，至少需要 28 个连续采样点。")
+    measured = add_physical_quantities(data, bol_capacity_ah)
+    mode = infer_operation_mode(measured)
+    if mode not in {"charge", "discharge"}:
+        raise ValueError(f"{source_name} 无法识别为完整充电或放电轨迹。")
+
+    q = measured["charge_ah"].to_numpy(dtype=float)
+    q_progress = np.abs(q - q[0])
+    q_capacity = float(np.nanmax(q_progress)) if len(q_progress) else 0.0
+    dt = safe_dt_seconds(measured["time_s"].to_numpy(dtype=float))
+    current = measured["current_a"].to_numpy(dtype=float)
+    integrated_progress = np.cumsum(np.abs(current) * dt / 3600.0)
+    integrated_progress -= integrated_progress[0] if len(integrated_progress) else 0.0
+    integrated_capacity = float(np.nanmax(integrated_progress)) if len(integrated_progress) else 0.0
+
+    if q_capacity >= bol_capacity_ah * 0.2:
+        progress = q_progress
+        cycle_capacity_ah = q_capacity
+        capacity_basis = "recorded_charge_ah"
+    else:
+        progress = integrated_progress
+        cycle_capacity_ah = integrated_capacity
+        capacity_basis = "integrated_current_a"
+    if cycle_capacity_ah <= 1e-9:
+        raise ValueError(f"{source_name} 未检测到有效容量轨迹，无法生成标签。")
+    coverage = cycle_capacity_ah / bol_capacity_ah
+    if coverage < 0.5:
+        raise ValueError(
+            f"{source_name} 测得容量仅为 Q_BOL 的 {coverage * 100:.1f}%，不足以作为完整参考轨迹。"
+        )
+    if coverage > 1.2:
+        raise ValueError(
+            f"{source_name} 测得容量为 Q_BOL 的 {coverage * 100:.1f}%，请检查容量单位或 Q_BOL。"
+        )
+
+    progress_pct = np.clip(progress / cycle_capacity_ah * 100.0, 0, 100)
+    soc = 100.0 - progress_pct if mode == "discharge" else progress_pct
+    soh = float(np.clip(cycle_capacity_ah / bol_capacity_ah * 100.0, 0, 120))
+    labeled = measured.copy()
+    labeled.insert(0, "cell_id", safe_filename(source_name))
+    labeled.insert(1, "cycle_index", cycle_index.strip() or "reference_cycle")
+    labeled.insert(2, "data_role", "validation")
+    labeled["soc_raw_pct"] = soc
+    labeled["soh_raw_pct"] = soh
+    labeled["reference_capacity_ah"] = bol_capacity_ah
+    labeled["measured_cycle_capacity_ah"] = cycle_capacity_ah
+    labeled["label_method"] = "RPT_coulomb_count_with_Q_BOL"
+    labeled["label_quality"] = "A_reference"
+    labeled["capacity_basis"] = capacity_basis
+    labeled["operation_mode"] = mode
+    audit = {
+        "source": source_name,
+        "rows": int(len(labeled)),
+        "operation_mode": mode,
+        "bol_capacity_ah": float(bol_capacity_ah),
+        "measured_cycle_capacity_ah": cycle_capacity_ah,
+        "soh_raw_pct": soh,
+        "soc_start_pct": float(soc[0]),
+        "soc_end_pct": float(soc[-1]),
+        "coverage_pct": float(coverage * 100.0),
+        "capacity_basis": capacity_basis,
+        "label_method": "RPT_coulomb_count_with_Q_BOL",
+        "label_quality": "A_reference",
+    }
+    return labeled, audit
+
+
+def export_reference_label_files(
+    paths: list[str],
+    bol_capacity_ah: float,
+    *,
+    cycle_index: str = "",
+    complete_reference_confirmed: bool = False,
+) -> dict[str, Any]:
+    if not paths:
+        raise ValueError("请上传至少一个完整参考充电或放电文件。")
+    REFERENCE_LABEL_DIR.mkdir(parents=True, exist_ok=True)
+    generated_at = datetime.now().isoformat(timespec="seconds")
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    results: list[dict[str, Any]] = []
+    for path in paths:
+        source_name = Path(path).name
+        data = enrich_from_filename(read_table(path), source_name)
+        labeled, audit = generate_reference_labels(
+            data,
+            source_name=source_name,
+            bol_capacity_ah=bol_capacity_ah,
+            cycle_index=cycle_index,
+            complete_reference_confirmed=complete_reference_confirmed,
+        )
+        output_name = f"validation_{safe_filename(source_name)}_reference_labels_{timestamp}.csv"
+        output = REFERENCE_LABEL_DIR / output_name
+        labeled.to_csv(output, index=False, encoding="utf-8-sig")
+        results.append(
+            {
+                **audit,
+                "output_name": output_name,
+                "output_path": str(output),
+                "download_url": f"/downloads/reference-labels/{output_name}",
+            }
+        )
+    manifest_path = REFERENCE_LABEL_DIR / "manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8")) if manifest_path.exists() else []
+    event = {
+        "generated_at": generated_at,
+        "formal_use": "validation",
+        "method": "RPT_coulomb_count_with_Q_BOL",
+        "results": results,
+    }
+    manifest.append(event)
+    manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+    return {
+        "generated_at": generated_at,
+        "results": results,
+        "manifest_path": str(manifest_path),
+        "formal_ready": True,
+        "note": "文件已生成 soc_raw_pct 与 soh_raw_pct，可作为独立验证集上传至模型评价模块。",
+    }
 
 
 def make_windows(records: list[BatteryRecord], window: int = 28, stride: int = 18) -> tuple[np.ndarray, np.ndarray, list[str]]:
@@ -2302,6 +2437,77 @@ HTML = r"""<!doctype html>
     .grade.D { background: #ebaaa0; }
     .credibilityItem small { color: #d1e6e1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .credibilityItem em { font-style: normal; color: #ffe49c; text-align: right; font: 700 11px var(--mono-font); }
+    .referencePanel {
+      grid-column: 1 / -1;
+      margin-top: 18px;
+      background:
+        linear-gradient(118deg, rgba(246,255,249,.94), rgba(232,249,244,.91) 48%, rgba(255,247,218,.91)),
+        repeating-linear-gradient(90deg, rgba(31,138,112,.05) 0 1px, transparent 1px 36px);
+    }
+    .referenceHead { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+    .referenceBadge {
+      padding: 6px 9px;
+      border: 1px solid rgba(31,138,112,.4);
+      border-radius: 6px;
+      color: #146855;
+      background: rgba(32,236,196,.11);
+      font: 700 12px var(--mono-font);
+    }
+    .referenceForm {
+      display: grid;
+      grid-template-columns: minmax(290px, 1.35fr) minmax(155px, .46fr) minmax(155px, .48fr);
+      gap: 12px;
+      margin-top: 14px;
+      align-items: start;
+    }
+    .referenceForm input[type=number], .referenceForm input[type=text] {
+      width: 100%;
+      min-height: 48px;
+      padding: 12px;
+      border-radius: 8px;
+      border: 1px solid rgba(31,138,112,.36);
+      background: white;
+      font: 600 14px var(--mono-font);
+    }
+    .referenceConfirm {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      margin: 14px 0 4px;
+      color: #355b52;
+      font-size: 13px;
+      font-weight: 700;
+    }
+    .referenceConfirm input { width: 18px; height: 18px; accent-color: var(--jade); }
+    .referenceResult {
+      margin-top: 16px;
+      display: grid;
+      gap: 8px;
+    }
+    .generatedFile {
+      display: grid;
+      grid-template-columns: minmax(210px, 1fr) repeat(3, minmax(100px, .42fr)) auto;
+      gap: 10px;
+      align-items: center;
+      min-height: 54px;
+      padding: 9px 12px;
+      border: 1px solid rgba(31,138,112,.2);
+      border-radius: 7px;
+      background: rgba(255,255,255,.76);
+      font-size: 12px;
+    }
+    .generatedFile strong { font-family: var(--mono-font); word-break: break-word; }
+    .generatedFile span { color: var(--muted); }
+    .generatedFile span b { display: block; color: var(--ink); font: 700 14px var(--mono-font); }
+    .downloadLink {
+      padding: 9px 12px;
+      border-radius: 6px;
+      background: var(--jade);
+      color: white;
+      text-decoration: none;
+      font-weight: 700;
+      white-space: nowrap;
+    }
     .physicsGrid {
       display: grid;
       grid-template-columns: repeat(4, minmax(120px, 1fr));
@@ -2540,7 +2746,7 @@ HTML = r"""<!doctype html>
     }
     @media (max-width: 900px) {
       header, main { grid-template-columns: 1fr; }
-      .metrics, .validationMetrics, .charts, .physicsGrid, .compareUpload, .experimentGrid, .comparisonView, .championPredict, .assessmentGrid { grid-template-columns: 1fr; }
+      .metrics, .validationMetrics, .charts, .physicsGrid, .compareUpload, .experimentGrid, .comparisonView, .championPredict, .assessmentGrid, .referenceForm, .generatedFile { grid-template-columns: 1fr; }
       .school { width: fit-content; }
     }
   </style>
@@ -2690,6 +2896,38 @@ HTML = r"""<!doctype html>
           <tbody id="rows"></tbody>
         </table>
       </section>
+      <section class="panel referencePanel">
+        <div class="referenceHead">
+          <h2>参考标签生成器</h2>
+          <span class="referenceBadge">FORMAL VALIDATION PREP</span>
+        </div>
+        <p class="note">将一次完整参考充电或放电轨迹转换为带 <b>soc_raw_pct</b> 与 <b>soh_raw_pct</b> 的正式验证 CSV。SOC 使用容量进度生成；SOH 依赖初始健康容量 <b>Q_BOL</b>。</p>
+        <form id="referenceLabelForm">
+          <div class="referenceForm">
+            <div class="datasetField">
+              <label for="reference_files">完整参考轨迹 <span class="roleTag">CSV / XLSX / MAT</span></label>
+              <input id="reference_files" name="reference_files" type="file" multiple required accept=".xlsx,.xls,.xlsm,.csv,.mat" />
+            </div>
+            <div>
+              <label for="bol_capacity_ah">Q_BOL / Ah</label>
+              <input id="bol_capacity_ah" name="bol_capacity_ah" type="number" min="0.001" step="0.001" placeholder="例：1.100" required />
+            </div>
+            <div>
+              <label for="cycle_index">循环编号</label>
+              <input id="cycle_index" name="cycle_index" type="text" placeholder="例：RPT_300" />
+            </div>
+          </div>
+          <label class="referenceConfirm" for="complete_reference_confirmed">
+            <input id="complete_reference_confirmed" name="complete_reference_confirmed" type="checkbox" value="yes" required />
+            我确认上传文件来自一次完整参考充/放电测试，Q_BOL 来自初始容量测定。
+          </label>
+          <div class="actions">
+            <button type="submit">生成正式验证 CSV</button>
+          </div>
+        </form>
+        <p id="referenceStatus" class="status">等待完整参考轨迹与容量基准。</p>
+        <div id="referenceResult" class="referenceResult"></div>
+      </section>
       <section class="panel comparePanel">
         <div class="compareHead">
           <h2>双向交叉检验实验台</h2>
@@ -2805,6 +3043,8 @@ HTML = r"""<!doctype html>
     const rowsEl = document.getElementById('rows');
     const physicsGrid = document.getElementById('physicsGrid');
     const loadingOverlay = document.getElementById('loadingOverlay');
+    const referenceStatus = document.getElementById('referenceStatus');
+    const referenceResult = document.getElementById('referenceResult');
     const fmt = (v, d=2) => v === null || v === undefined || Number.isNaN(v) ? '--' : Number(v).toFixed(d);
 
     function setLoading(active) {
@@ -2846,6 +3086,32 @@ HTML = r"""<!doctype html>
     document.getElementById('championPredictForm').addEventListener('submit', (event) => {
       event.preventDefault();
       runChampionPrediction(new FormData(event.currentTarget));
+    });
+    document.getElementById('referenceLabelForm').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      referenceStatus.textContent = '正在核验参考轨迹并生成 SOC / SOH 正式标签...';
+      referenceResult.innerHTML = '';
+      setLoading(true);
+      document.querySelectorAll('button').forEach(button => button.disabled = true);
+      try {
+        const response = await fetch('/api/reference-labels', { method: 'POST', body: new FormData(event.currentTarget) });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || '标签生成失败');
+        referenceStatus.textContent = data.note;
+        referenceResult.innerHTML = data.results.map(item => `
+          <div class="generatedFile">
+            <strong>${escapeHtml(item.output_name)}</strong>
+            <span>模式<b>${escapeHtml(item.operation_mode)}</b></span>
+            <span>容量 / SOH<b>${fmt(item.measured_cycle_capacity_ah, 3)} Ah / ${fmt(item.soh_raw_pct, 2)}%</b></span>
+            <span>SOC 端点<b>${fmt(item.soc_start_pct, 1)}% -> ${fmt(item.soc_end_pct, 1)}%</b></span>
+            <a class="downloadLink" href="${escapeHtml(item.download_url)}">下载 CSV</a>
+          </div>`).join('');
+      } catch (error) {
+        referenceStatus.textContent = '生成失败：' + error.message;
+      } finally {
+        setLoading(false);
+        document.querySelectorAll('button').forEach(button => button.disabled = false);
+      }
     });
 
     async function runComparison(url, options) {
@@ -3365,9 +3631,23 @@ class Handler(BaseHTTPRequestHandler):
                 return
             self.send_error(404)
             return
+        if route.startswith("/downloads/reference-labels/"):
+            filename = Path(unquote(route.removeprefix("/downloads/reference-labels/"))).name
+            target = REFERENCE_LABEL_DIR / filename
+            if target.exists() and target.suffix.lower() == ".csv":
+                data = target.read_bytes()
+                self.send_response(200)
+                self.send_header("Content-Type", "text/csv; charset=utf-8")
+                self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+                return
+            self.send_error(404)
+            return
         self.send_error(404)
 
-    def _store_uploads(self, temp_dir: Path) -> dict[str, list[str]]:
+    def _store_uploads(self, temp_dir: Path) -> tuple[dict[str, list[str]], dict[str, str]]:
         content_type = self.headers.get("Content-Type", "")
         if "multipart/form-data" not in content_type:
             raise ValueError("上传请求必须使用 multipart/form-data。")
@@ -3378,10 +3658,14 @@ class Handler(BaseHTTPRequestHandler):
         )
         message = BytesParser(policy=email_policy).parsebytes(envelope)
         saved: dict[str, list[str]] = {}
+        fields: dict[str, str] = {}
         for part in message.iter_parts():
             filename = part.get_filename()
             field_name = part.get_param("name", header="content-disposition")
-            if not filename or not field_name:
+            if not field_name:
+                continue
+            if not filename:
+                fields[field_name] = str(part.get_content()).strip()
                 continue
             suffix = Path(filename).suffix.lower()
             if suffix not in {".xlsx", ".xls", ".xlsm", ".csv", ".mat"}:
@@ -3391,7 +3675,7 @@ class Handler(BaseHTTPRequestHandler):
             target = group_dir / (Path(filename).stem[:80] + suffix)
             target.write_bytes(part.get_payload(decode=True) or b"")
             saved.setdefault(field_name, []).append(str(target))
-        return saved
+        return saved, fields
 
     def do_POST(self) -> None:
         try:
@@ -3410,6 +3694,20 @@ class Handler(BaseHTTPRequestHandler):
                 )
                 self._send_json(result)
                 return
+            if self.path == "/api/reference-labels":
+                temp_dir = Path(tempfile.mkdtemp(prefix="lfp_reference_labels_"))
+                uploads, fields = self._store_uploads(temp_dir)
+                bol_value = fields.get("bol_capacity_ah", "").strip()
+                if not bol_value:
+                    raise ValueError("请输入初始参考容量 Q_BOL（Ah）。")
+                result = export_reference_label_files(
+                    uploads.get("reference_files", []),
+                    float(bol_value),
+                    cycle_index=fields.get("cycle_index", ""),
+                    complete_reference_confirmed=fields.get("complete_reference_confirmed") == "yes",
+                )
+                self._send_json(result)
+                return
             if self.path == "/api/finaldata-comparison":
                 missing = [path for path in PAIR_DATA_FILES if not Path(path).exists()]
                 if missing:
@@ -3420,7 +3718,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if self.path == "/api/compare":
                 temp_dir = Path(tempfile.mkdtemp(prefix="lfp_comparison_"))
-                uploads = self._store_uploads(temp_dir)
+                uploads, _ = self._store_uploads(temp_dir)
                 group_a = uploads.get("group_a", [])
                 group_b = uploads.get("group_b", [])
                 result = run_bidirectional_comparison(group_a, group_b)
@@ -3429,13 +3727,13 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if self.path == "/api/champion-predict":
                 temp_dir = Path(tempfile.mkdtemp(prefix="lfp_champion_"))
-                uploads = self._store_uploads(temp_dir)
+                uploads, _ = self._store_uploads(temp_dir)
                 prediction_paths = uploads.get("champion_prediction_files", [])
                 self._send_json(run_champion_prediction(prediction_paths))
                 return
             if self.path == "/api/predict":
                 temp_dir = Path(tempfile.mkdtemp(prefix="lfp_mvp_"))
-                uploads = self._store_uploads(temp_dir)
+                uploads, _ = self._store_uploads(temp_dir)
                 train_paths = uploads.get("train_files", [])
                 validation_paths = uploads.get("validation_files", [])
                 prediction_paths = uploads.get("prediction_files", [])
