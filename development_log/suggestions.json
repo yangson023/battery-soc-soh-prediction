@@ -187,5 +187,55 @@
     "text": "完成首批 A 级独立验证正式评估：最佳模型为 Saved Champion Ensemble，结果已归档为 FEV-20260528-001。",
     "source": "正式评估自动记录",
     "dedupe_key": "FEV-20260528-001"
+  },
+  {
+    "id": "ADV-20260529-001",
+    "created_at": "2026-05-29T16:27:09",
+    "category": "数据治理",
+    "priority": "P0",
+    "status": "已完成",
+    "text": "已将 UConn-MathWorks second-life 数据按整节电芯划分为训练补充与 A 级验证候选，避免同一电芯泄漏。",
+    "source": "当前迭代完成",
+    "dedupe_key": "mathworks-second-life-split-complete"
+  },
+  {
+    "id": "ADV-20260529-002",
+    "created_at": "2026-05-29T16:27:09",
+    "category": "模型实验",
+    "priority": "P0",
+    "status": "待执行",
+    "text": "使用 second-life 训练补充数据进行迁移校准，再在 UConn-ISU-ILCC 与 MathWorks 双 A 级验证集上重新评估。",
+    "source": "划分后建议",
+    "dedupe_key": "mathworks-second-life-transfer-calibration"
+  },
+  {
+    "id": "ADV-20260529-003",
+    "created_at": "2026-05-29T17:30:10",
+    "category": "数据治理",
+    "priority": "P0",
+    "status": "已完成",
+    "text": "已将重新提供的 Batch 2 Part 3 纳入 MathWorks Second-Life 数据划分，新增 G16/G17/G18 组别并保持训练/验证电芯隔离。",
+    "source": "当前迭代完成",
+    "dedupe_key": "mathworks-second-life-batch2-part3-integrated"
+  },
+  {
+    "id": "ADV-20260529-004",
+    "created_at": "2026-05-29T17:30:10",
+    "category": "模型实验",
+    "priority": "P0",
+    "status": "待执行",
+    "text": "下一次训练建议采用低学习率迁移校准：用 second_life_split/train 补充训练，再分别报告 UConn-ISU-ILCC、MathWorks Second-Life 和综合 A 级验证指标。",
+    "source": "划分后建议",
+    "dedupe_key": "mathworks-second-life-low-lr-transfer-next"
+  },
+  {
+    "id": "ADV-20260529-005",
+    "created_at": "2026-05-29T17:30:10",
+    "category": "标签与评价",
+    "priority": "P1",
+    "status": "待执行",
+    "text": "正式汇报中需注明 MathWorks Second-Life 的 SOH 是相对二次寿命起始容量定义，待获得原厂全新 BOL 后再升级为绝对 SOH。",
+    "source": "划分后建议",
+    "dedupe_key": "mathworks-second-life-soh-definition-reporting"
   }
 ]
