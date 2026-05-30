@@ -1,0 +1,19 @@
+{
+  "saved_at": "2026-05-29T17:56:50",
+  "model_name": "Champion ensemble with Second-Life SOH-only transfer calibration",
+  "base_model": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\models\\champion_lstm_transformer.npz",
+  "source_candidate": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\models\\champion_lstm_transformer_transfer_secondlife_metadata.json",
+  "candidate_model": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\models\\champion_lstm_transformer_transfer_secondlife_soh_only.npz",
+  "transfer_layer": {
+    "soc": {
+      "a": 1.0,
+      "b": 0.0
+    },
+    "soh": {
+      "a": 0.941062996581137,
+      "b": -0.06169793420435204
+    }
+  },
+  "reason": "Segmented review found SOC degradation in the 20-40% plateau band; keep old SOC output and retain SOH transfer gain.",
+  "promotion_status": "pending_segmented_review"
+}

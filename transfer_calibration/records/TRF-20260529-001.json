@@ -1,0 +1,475 @@
+{
+  "event_id": "TRF-20260529-001",
+  "timestamp": "2026-05-29T17:48:24",
+  "type": "second_life_low_rate_transfer_calibration",
+  "training_sources": [
+    "train_mathworks_secondlife_G13C1_cycling001_A_reference.csv",
+    "train_mathworks_secondlife_G13C1_cycling016_A_reference.csv",
+    "train_mathworks_secondlife_G13C1_cycling030_A_reference.csv",
+    "train_mathworks_secondlife_G15C1_cycling001_A_reference.csv",
+    "train_mathworks_secondlife_G15C1_cycling014_A_reference.csv",
+    "train_mathworks_secondlife_G15C1_cycling027_A_reference.csv",
+    "train_mathworks_secondlife_G16C1_cycling001_A_reference.csv",
+    "train_mathworks_secondlife_G16C1_cycling017_A_reference.csv",
+    "train_mathworks_secondlife_G16C1_cycling032_A_reference.csv",
+    "train_mathworks_secondlife_G16C3_cycling001_A_reference.csv",
+    "train_mathworks_secondlife_G16C3_cycling027_A_reference.csv",
+    "train_mathworks_secondlife_G16C3_cycling053_A_reference.csv",
+    "train_mathworks_secondlife_G17C1_cycling001_A_reference.csv",
+    "train_mathworks_secondlife_G17C1_cycling016_A_reference.csv",
+    "train_mathworks_secondlife_G17C1_cycling031_A_reference.csv",
+    "train_mathworks_secondlife_G17C3_cycling001_A_reference.csv",
+    "train_mathworks_secondlife_G17C3_cycling018_A_reference.csv",
+    "train_mathworks_secondlife_G17C3_cycling034_A_reference.csv",
+    "train_mathworks_secondlife_G18C1_cycling001_A_reference.csv",
+    "train_mathworks_secondlife_G18C1_cycling022_A_reference.csv",
+    "train_mathworks_secondlife_G18C1_cycling043_A_reference.csv",
+    "train_mathworks_secondlife_G18C3_cycling001_A_reference.csv",
+    "train_mathworks_secondlife_G18C3_cycling013_A_reference.csv",
+    "train_mathworks_secondlife_G18C3_cycling025_A_reference.csv",
+    "train_mathworks_secondlife_G3C1_cycling001_A_reference.csv",
+    "train_mathworks_secondlife_G3C1_cycling022_A_reference.csv",
+    "train_mathworks_secondlife_G3C1_cycling042_A_reference.csv",
+    "train_mathworks_secondlife_G5C1_cycling001_A_reference.csv",
+    "train_mathworks_secondlife_G5C1_cycling014_A_reference.csv",
+    "train_mathworks_secondlife_G5C1_cycling027_A_reference.csv",
+    "train_mathworks_secondlife_G6C1_cycling001_A_reference.csv",
+    "train_mathworks_secondlife_G6C1_cycling018_A_reference.csv",
+    "train_mathworks_secondlife_G6C1_cycling034_A_reference.csv",
+    "train_mathworks_secondlife_G8C1_cycling001_A_reference.csv",
+    "train_mathworks_secondlife_G8C1_cycling019_A_reference.csv",
+    "train_mathworks_secondlife_G8C1_cycling036_A_reference.csv"
+  ],
+  "datasets": [
+    "UConn-ISU-ILCC",
+    "MathWorks Second-Life",
+    "Combined A-grade"
+  ],
+  "transfer_layer": {
+    "soc": {
+      "a": 1.006177636254005,
+      "b": 0.013397525972687377
+    },
+    "soh": {
+      "a": 0.941062996581137,
+      "b": -0.06169793420435204
+    }
+  },
+  "loss_history": [
+    {
+      "epoch": 1,
+      "loss": 0.1407308960725001
+    },
+    {
+      "epoch": 26,
+      "loss": 0.13285793673947263
+    },
+    {
+      "epoch": 51,
+      "loss": 0.128188223152773
+    },
+    {
+      "epoch": 76,
+      "loss": 0.1254168981788741
+    },
+    {
+      "epoch": 101,
+      "loss": 0.12377109214155638
+    },
+    {
+      "epoch": 126,
+      "loss": 0.12279290451520872
+    },
+    {
+      "epoch": 151,
+      "loss": 0.12221095244669622
+    },
+    {
+      "epoch": 176,
+      "loss": 0.12186433083288042
+    },
+    {
+      "epoch": 201,
+      "loss": 0.12165759119156827
+    },
+    {
+      "epoch": 226,
+      "loss": 0.12153408055905646
+    },
+    {
+      "epoch": 251,
+      "loss": 0.12146014921539308
+    },
+    {
+      "epoch": 276,
+      "loss": 0.12141579366329193
+    },
+    {
+      "epoch": 301,
+      "loss": 0.12138911059288515
+    },
+    {
+      "epoch": 326,
+      "loss": 0.1213730082848519
+    },
+    {
+      "epoch": 351,
+      "loss": 0.12136325560427873
+    },
+    {
+      "epoch": 376,
+      "loss": 0.12135732383467127
+    },
+    {
+      "epoch": 401,
+      "loss": 0.12135369865990359
+    },
+    {
+      "epoch": 426,
+      "loss": 0.12135147108413191
+    },
+    {
+      "epoch": 451,
+      "loss": 0.12135009394773616
+    },
+    {
+      "epoch": 476,
+      "loss": 0.12134923682512327
+    },
+    {
+      "epoch": 501,
+      "loss": 0.1213486994239944
+    },
+    {
+      "epoch": 526,
+      "loss": 0.12134835980876106
+    },
+    {
+      "epoch": 551,
+      "loss": 0.12134814338004557
+    },
+    {
+      "epoch": 576,
+      "loss": 0.12134800424403124
+    },
+    {
+      "epoch": 601,
+      "loss": 0.12134791399089379
+    },
+    {
+      "epoch": 626,
+      "loss": 0.12134785491322073
+    },
+    {
+      "epoch": 651,
+      "loss": 0.12134781589178559
+    },
+    {
+      "epoch": 676,
+      "loss": 0.12134778988843586
+    },
+    {
+      "epoch": 701,
+      "loss": 0.12134777241057722
+    },
+    {
+      "epoch": 726,
+      "loss": 0.12134776056535787
+    },
+    {
+      "epoch": 751,
+      "loss": 0.12134775247337853
+    },
+    {
+      "epoch": 776,
+      "loss": 0.12134774690272235
+    },
+    {
+      "epoch": 801,
+      "loss": 0.12134774303877721
+    },
+    {
+      "epoch": 826,
+      "loss": 0.12134774033829138
+    },
+    {
+      "epoch": 851,
+      "loss": 0.12134773843604824
+    },
+    {
+      "epoch": 876,
+      "loss": 0.12134773708466262
+    },
+    {
+      "epoch": 900,
+      "loss": 0.12134773614841846
+    }
+  ],
+  "results": {
+    "old_champion": {
+      "UConn-ISU-ILCC": {
+        "dataset": "UConn-ISU-ILCC",
+        "files": [
+          "validation_uconn_isu_ilcc_cell_02_rpt034_A_reference.csv",
+          "validation_uconn_isu_ilcc_cell_03_rpt037_A_reference.csv"
+        ],
+        "windows": 98,
+        "metrics": {
+          "soc": {
+            "count": 98,
+            "mae": 24.729272840826344,
+            "rmse": 28.5787502688117,
+            "r2": -0.005946639977460144,
+            "max_abs_error": 50.32286229220992
+          },
+          "soh": {
+            "count": 98,
+            "mae": 16.812523467838304,
+            "rmse": 16.816926619829648,
+            "r2": -1906.849229274209,
+            "max_abs_error": 17.2049061325406
+          },
+          "scope": {
+            "validation_files": 2,
+            "soc_label_files": 2,
+            "soh_label_files": 2,
+            "soc_basis": "逐点 SOC 真值列",
+            "soh_basis": "逐点 SOH 真值列",
+            "formal_ready": true,
+            "proxy_comparison": false,
+            "formal_requirement": "正式评价要求验证集内全部文件均提供独立测得的逐时刻 SOC 与循环容量衰减 SOH 真值标签"
+          }
+        },
+        "score": 22.697838444320674
+      },
+      "MathWorks Second-Life": {
+        "dataset": "MathWorks Second-Life",
+        "files": [
+          "validation_mathworks_secondlife_G11C1_cycling056_A_reference.csv",
+          "validation_mathworks_secondlife_G16C2_cycling035_A_reference.csv",
+          "validation_mathworks_secondlife_G17C2_cycling029_A_reference.csv",
+          "validation_mathworks_secondlife_G18C2_cycling037_A_reference.csv",
+          "validation_mathworks_secondlife_G1C1_cycling040_A_reference.csv"
+        ],
+        "windows": 245,
+        "metrics": {
+          "soc": {
+            "count": 245,
+            "mae": 24.582392294785738,
+            "rmse": 28.415919608530384,
+            "r2": -0.007124297472223651,
+            "max_abs_error": 50.32927582673083
+          },
+          "soh": {
+            "count": 245,
+            "mae": 40.836506730547455,
+            "rmse": 40.98198427651092,
+            "r2": -140.103159854121,
+            "max_abs_error": 44.307493253465886
+          },
+          "scope": {
+            "validation_files": 5,
+            "soc_label_files": 5,
+            "soh_label_files": 5,
+            "soc_basis": "逐点 SOC 真值列",
+            "soh_basis": "逐点 SOH 真值列",
+            "formal_ready": true,
+            "proxy_comparison": false,
+            "formal_requirement": "正式评价要求验证集内全部文件均提供独立测得的逐时刻 SOC 与循环容量衰减 SOH 真值标签"
+          }
+        },
+        "score": 34.69895194252065
+      },
+      "Combined A-grade": {
+        "dataset": "Combined A-grade",
+        "files": [
+          "validation_uconn_isu_ilcc_cell_02_rpt034_A_reference.csv",
+          "validation_uconn_isu_ilcc_cell_03_rpt037_A_reference.csv",
+          "validation_mathworks_secondlife_G11C1_cycling056_A_reference.csv",
+          "validation_mathworks_secondlife_G16C2_cycling035_A_reference.csv",
+          "validation_mathworks_secondlife_G17C2_cycling029_A_reference.csv",
+          "validation_mathworks_secondlife_G18C2_cycling037_A_reference.csv",
+          "validation_mathworks_secondlife_G1C1_cycling040_A_reference.csv"
+        ],
+        "windows": 343,
+        "metrics": {
+          "soc": {
+            "count": 343,
+            "mae": 24.624358165083052,
+            "rmse": 28.462537708981902,
+            "r2": -0.006757530990722849,
+            "max_abs_error": 50.32927582673083
+          },
+          "soh": {
+            "count": 343,
+            "mae": 33.972511512630554,
+            "rmse": 35.78354214295092,
+            "r2": -9.135475973332534,
+            "max_abs_error": 44.307493253465886
+          },
+          "scope": {
+            "validation_files": 7,
+            "soc_label_files": 7,
+            "soh_label_files": 7,
+            "soc_basis": "逐点 SOC 真值列",
+            "soh_basis": "逐点 SOH 真值列",
+            "formal_ready": true,
+            "proxy_comparison": false,
+            "formal_requirement": "正式评价要求验证集内全部文件均提供独立测得的逐时刻 SOC 与循环容量衰减 SOH 真值标签"
+          }
+        },
+        "score": 32.12303992596641
+      }
+    },
+    "transfer_candidate": {
+      "UConn-ISU-ILCC": {
+        "dataset": "UConn-ISU-ILCC",
+        "files": [
+          "validation_uconn_isu_ilcc_cell_02_rpt034_A_reference.csv",
+          "validation_uconn_isu_ilcc_cell_03_rpt037_A_reference.csv"
+        ],
+        "windows": 98,
+        "metrics": {
+          "soc": {
+            "count": 98,
+            "mae": 24.696143922407753,
+            "rmse": 28.515449592633843,
+            "r2": -0.0014953199638838566,
+            "max_abs_error": 48.6948170739225
+          },
+          "soh": {
+            "count": 98,
+            "mae": 5.013033671652694,
+            "rmse": 5.0277819619817405,
+            "r2": -169.53112757531352,
+            "max_abs_error": 5.404981949121222
+          },
+          "scope": {
+            "validation_files": 2,
+            "soc_label_files": 2,
+            "soh_label_files": 2,
+            "soc_basis": "逐点 SOC 真值列",
+            "soh_basis": "逐点 SOH 真值列",
+            "formal_ready": true,
+            "proxy_comparison": false,
+            "formal_requirement": "正式评价要求验证集内全部文件均提供独立测得的逐时刻 SOC 与循环容量衰减 SOH 真值标签"
+          }
+        },
+        "score": 16.77161577730779
+      },
+      "MathWorks Second-Life": {
+        "dataset": "MathWorks Second-Life",
+        "files": [
+          "validation_mathworks_secondlife_G11C1_cycling056_A_reference.csv",
+          "validation_mathworks_secondlife_G16C2_cycling035_A_reference.csv",
+          "validation_mathworks_secondlife_G17C2_cycling029_A_reference.csv",
+          "validation_mathworks_secondlife_G18C2_cycling037_A_reference.csv",
+          "validation_mathworks_secondlife_G1C1_cycling040_A_reference.csv"
+        ],
+        "windows": 245,
+        "metrics": {
+          "soc": {
+            "count": 245,
+            "mae": 24.538826275230857,
+            "rmse": 28.33316327234804,
+            "r2": -0.0012666970165489122,
+            "max_abs_error": 48.70114083428733
+          },
+          "soh": {
+            "count": 245,
+            "mae": 29.037042343016072,
+            "rmse": 29.24128219097264,
+            "r2": -70.83624096638837,
+            "max_abs_error": 32.50776217317442
+          },
+          "scope": {
+            "validation_files": 5,
+            "soc_label_files": 5,
+            "soh_label_files": 5,
+            "soc_basis": "逐点 SOC 真值列",
+            "soh_basis": "逐点 SOH 真值列",
+            "formal_ready": true,
+            "proxy_comparison": false,
+            "formal_requirement": "正式评价要求验证集内全部文件均提供独立测得的逐时刻 SOC 与循环容量衰减 SOH 真值标签"
+          }
+        },
+        "score": 28.787222731660343
+      },
+      "Combined A-grade": {
+        "dataset": "Combined A-grade",
+        "files": [
+          "validation_uconn_isu_ilcc_cell_02_rpt034_A_reference.csv",
+          "validation_uconn_isu_ilcc_cell_03_rpt037_A_reference.csv",
+          "validation_mathworks_secondlife_G11C1_cycling056_A_reference.csv",
+          "validation_mathworks_secondlife_G16C2_cycling035_A_reference.csv",
+          "validation_mathworks_secondlife_G17C2_cycling029_A_reference.csv",
+          "validation_mathworks_secondlife_G18C2_cycling037_A_reference.csv",
+          "validation_mathworks_secondlife_G1C1_cycling040_A_reference.csv"
+        ],
+        "windows": 343,
+        "metrics": {
+          "soc": {
+            "count": 343,
+            "mae": 24.58377417442426,
+            "rmse": 28.38536452879432,
+            "r2": -0.0013054978194835254,
+            "max_abs_error": 48.70114083428733
+          },
+          "soh": {
+            "count": 343,
+            "mae": 22.173039865483677,
+            "rmse": 24.859088891978224,
+            "r2": -3.891565873613266,
+            "max_abs_error": 32.50776217317442
+          },
+          "scope": {
+            "validation_files": 7,
+            "soc_label_files": 7,
+            "soh_label_files": 7,
+            "soc_basis": "逐点 SOC 真值列",
+            "soh_basis": "逐点 SOH 真值列",
+            "formal_ready": true,
+            "proxy_comparison": false,
+            "formal_requirement": "正式评价要求验证集内全部文件均提供独立测得的逐时刻 SOC 与循环容量衰减 SOH 真值标签"
+          }
+        },
+        "score": 26.622226710386272
+      }
+    }
+  },
+  "summary": {
+    "old_combined_score": 32.12303992596641,
+    "candidate_combined_score": 26.622226710386272,
+    "combined_improvement_pct": 17.124198793942906,
+    "soc_mae_delta": -0.040583990658792146,
+    "soh_mae_delta": -11.799471647146877
+  },
+  "promotion_status": "可晋级为新冠军",
+  "interpretation": "迁移候选在综合 A 级验证集上达到晋级阈值，可进入冠军替换审核。",
+  "candidate_model": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\models\\champion_lstm_transformer_transfer_secondlife.npz",
+  "candidate_metadata": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\models\\champion_lstm_transformer_transfer_secondlife_metadata.json",
+  "next_steps": [
+    "若候选未晋级，继续尝试更小 distillation_strength 网格或按数据源分组校准，而不是直接全量重训。",
+    "下一轮正式训练应输出分 SOC 区间与分 SOH 区间误差，定位 LFP 平台区和重度衰减段的主要误差。",
+    "若综合 A 级指标稳定改善，再考虑开放 LSTM 输出层或 Transformer head 做低学习率微调。"
+  ],
+  "validation_summary": {
+    "UConn-ISU-ILCC": {
+      "files": 2,
+      "windows": 98
+    },
+    "MathWorks Second-Life": {
+      "files": 5,
+      "windows": 245
+    },
+    "Combined A-grade": {
+      "files": 7,
+      "windows": 343
+    }
+  },
+  "figures": [
+    "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\transfer_calibration\\figures\\TRF-20260529-001_transfer_calibration_metrics.png"
+  ],
+  "record_path": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\transfer_calibration\\records\\TRF-20260529-001.json",
+  "markdown_path": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\transfer_calibration\\TRANSFER_CALIBRATION_LOG.md"
+}

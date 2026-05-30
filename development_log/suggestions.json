@@ -237,5 +237,65 @@
     "text": "正式汇报中需注明 MathWorks Second-Life 的 SOH 是相对二次寿命起始容量定义，待获得原厂全新 BOL 后再升级为绝对 SOH。",
     "source": "划分后建议",
     "dedupe_key": "mathworks-second-life-soh-definition-reporting"
+  },
+  {
+    "id": "ADV-20260529-006",
+    "created_at": "2026-05-29T17:48:24",
+    "category": "模型实验",
+    "priority": "P0",
+    "status": "已完成",
+    "text": "完成 Second-Life 低学习率迁移校准试验：可晋级为新冠军，记录为 TRF-20260529-001。",
+    "source": "迁移校准自动记录",
+    "dedupe_key": "TRF-20260529-001"
+  },
+  {
+    "id": "ADV-20260529-007",
+    "created_at": "2026-05-29T17:48:24",
+    "category": "模型实验",
+    "priority": "P1",
+    "status": "待执行",
+    "text": "基于本次迁移校准结果，下一步尝试按数据源/健康阶段分组校准，并加入分 SOC 区间误差图。",
+    "source": "迁移校准后建议",
+    "dedupe_key": "TRF-20260529-001-segmented-calibration-next"
+  },
+  {
+    "id": "ADV-20260529-008",
+    "created_at": "2026-05-29T17:55:18",
+    "category": "模型实验",
+    "priority": "P0",
+    "status": "已完成",
+    "text": "完成迁移候选模型分 SOC/SOH 区间晋级审核：继续保留候选，暂不替换冠军，记录为 SEG-20260529-001。",
+    "source": "分段误差审核自动记录",
+    "dedupe_key": "SEG-20260529-001"
+  },
+  {
+    "id": "ADV-20260529-009",
+    "created_at": "2026-05-29T17:56:50",
+    "category": "模型实验",
+    "priority": "P0",
+    "status": "已完成",
+    "text": "基于分段误差审核生成 SOH-only 迁移候选：保留 SOH 校准收益，SOC 输出退回旧冠军以避免平台区退化。",
+    "source": "分段审核后自动修正",
+    "dedupe_key": "soh-only-transfer-candidate-built"
+  },
+  {
+    "id": "ADV-20260529-010",
+    "created_at": "2026-05-29T17:56:51",
+    "category": "模型实验",
+    "priority": "P0",
+    "status": "已完成",
+    "text": "完成迁移候选模型分 SOC/SOH 区间晋级审核：建议正式晋级为新冠军，记录为 SEG-20260529-002。",
+    "source": "分段误差审核自动记录",
+    "dedupe_key": "SEG-20260529-002"
+  },
+  {
+    "id": "ADV-20260529-011",
+    "created_at": "2026-05-29T17:58:20",
+    "category": "模型实验",
+    "priority": "P0",
+    "status": "已完成",
+    "text": "SOH-only Second-Life 迁移候选已通过分段审核并晋级为当前冠军模型，旧冠军已归档备份。",
+    "source": "冠军晋级自动记录",
+    "dedupe_key": "soh-only-transfer-promoted"
   }
 ]

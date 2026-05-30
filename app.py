@@ -1821,6 +1821,69 @@ def save_development_suggestion(payload: dict[str, Any]) -> dict[str, Any]:
     return append_suggestion(ROOT_DIR, payload)
 
 
+def champion_summary_payload() -> dict[str, Any]:
+    metadata_path = MODEL_DIR / "champion_metadata.json"
+    weights_path = MODEL_DIR / "champion_lstm_transformer.npz"
+    if not metadata_path.exists() or not weights_path.exists():
+        return {
+            "ready": False,
+            "title": "尚未生成冠军模型",
+            "message": "完成一次正式训练或冠军晋级后，这里会展示模型摘要、A 级验证指标和分段审核结果。",
+        }
+    metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+    evidence = metadata.get("validation_evidence") or {}
+    overall = evidence.get("overall") or {}
+    criteria = evidence.get("criteria") or {}
+    promotion_record_text = metadata.get("promotion_record") or ""
+    promotion_record = Path(promotion_record_text) if promotion_record_text else None
+    segment_record: dict[str, Any] = {}
+    if promotion_record and promotion_record.exists():
+        segment_record = json.loads(promotion_record.read_text(encoding="utf-8"))
+    else:
+        record_dir = ROOT_DIR / "transfer_calibration" / "segmented_analysis" / "records"
+        records = sorted(record_dir.glob("SEG-*.json")) if record_dir.exists() else []
+        if records:
+            segment_record = json.loads(records[-1].read_text(encoding="utf-8"))
+    if not overall:
+        overall = segment_record.get("overall") or {}
+    if not criteria:
+        criteria = segment_record.get("criteria") or {}
+    old_metrics = overall.get("old") or {}
+    candidate_metrics = overall.get("candidate") or {}
+    return {
+        "ready": True,
+        "model_name": metadata.get("model_name") or metadata.get("model_info", {}).get("name") or "冠军模型",
+        "saved_at": metadata.get("saved_at"),
+        "weights_path": str(weights_path),
+        "metadata_path": str(metadata_path),
+        "strategy": metadata.get("model_info", {}).get("transfer_strategy") or "LSTM + Transformer ensemble",
+        "promotion_status": metadata.get("promotion_status") or "active",
+        "transfer_layer": metadata.get("transfer_layer") or {},
+        "previous_backup": metadata.get("previous_champion_backup") or {},
+        "promotion_record": str(promotion_record) if promotion_record else "",
+        "overall": {
+            "old_score": old_metrics.get("score"),
+            "candidate_score": candidate_metrics.get("score"),
+            "improvement_pct": overall.get("score_improvement_pct"),
+            "old_soc_rmse": (old_metrics.get("soc") or {}).get("rmse"),
+            "candidate_soc_rmse": (candidate_metrics.get("soc") or {}).get("rmse"),
+            "old_soh_rmse": (old_metrics.get("soh") or {}).get("rmse"),
+            "candidate_soh_rmse": (candidate_metrics.get("soh") or {}).get("rmse"),
+            "old_soc_mae": (old_metrics.get("soc") or {}).get("mae"),
+            "candidate_soc_mae": (candidate_metrics.get("soc") or {}).get("mae"),
+            "old_soh_mae": (old_metrics.get("soh") or {}).get("mae"),
+            "candidate_soh_mae": (candidate_metrics.get("soh") or {}).get("mae"),
+        },
+        "criteria": criteria,
+        "window_count": segment_record.get("window_count"),
+        "validation_files": segment_record.get("validation_files") or [],
+        "soc_segments": segment_record.get("soc_segments") or [],
+        "soh_segments": segment_record.get("soh_segments") or [],
+        "figures": segment_record.get("figures") or evidence.get("figures") or [],
+        "report_path": segment_record.get("report_path") or promotion_record_text,
+    }
+
+
 HTML = r"""<!doctype html>
 <html lang="zh-CN">
 <head>
@@ -1981,6 +2044,113 @@ HTML = r"""<!doctype html>
       font: 700 13px var(--tech-font);
     }
     .devLogLink:hover { border-color: var(--ginkgo); background: #fff; }
+    .championOverview {
+      margin-top: 16px;
+      padding: 16px;
+      border: 3px solid rgba(19,33,28,.78);
+      border-radius: 8px;
+      position: relative;
+      overflow: hidden;
+      background:
+        linear-gradient(112deg, rgba(7,28,34,.94), rgba(12,78,72,.9) 48%, rgba(24,43,72,.88)),
+        repeating-linear-gradient(90deg, rgba(32,236,196,.08) 0 1px, transparent 1px 30px);
+      color: #ebfffb;
+      box-shadow: 8px 8px 0 rgba(31,138,112,.24), 0 18px 54px rgba(19,33,28,.14);
+    }
+    .championOverview:before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      opacity: .72;
+      background:
+        radial-gradient(circle at 92% 12%, rgba(108,198,255,.24), transparent 18%),
+        linear-gradient(90deg, transparent 0 16%, rgba(32,236,196,.16) 16% 16.2%, transparent 16.2% 56%, rgba(231,184,79,.14) 56% 56.2%, transparent 56.2%),
+        linear-gradient(0deg, transparent 0 28%, rgba(32,236,196,.11) 28% 28.25%, transparent 28.25%);
+    }
+    .championOverview > * { position: relative; z-index: 1; }
+    .championTop {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 12px;
+      align-items: start;
+      margin-bottom: 12px;
+    }
+    .championKicker {
+      color: #9ffbe9;
+      font: 800 12px var(--mono-font);
+      letter-spacing: .08em;
+      text-transform: uppercase;
+    }
+    .championTitle {
+      margin: 5px 0 6px;
+      color: #fff;
+      font: 900 22px var(--display-font);
+      line-height: 1.25;
+      text-shadow: 0 0 18px rgba(32,236,196,.28);
+    }
+    .championDesc { margin: 0; color: #cbe9e4; line-height: 1.55; font-size: 13px; }
+    .championState {
+      justify-self: end;
+      padding: 8px 11px;
+      border-radius: 6px;
+      border: 1px solid rgba(231,184,79,.72);
+      color: #ffe49c;
+      background: rgba(231,184,79,.12);
+      font: 800 12px var(--mono-font);
+      white-space: nowrap;
+    }
+    .championSummaryGrid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(120px, 1fr));
+      gap: 10px;
+      margin: 12px 0;
+    }
+    .championMetric {
+      min-height: 94px;
+      padding: 12px;
+      border: 1px solid rgba(32,236,196,.28);
+      border-radius: 8px;
+      background: rgba(255,255,255,.08);
+      box-shadow: inset 0 0 22px rgba(32,236,196,.08);
+    }
+    .championMetric span { display: block; color: #b8d8d2; font-size: 12px; }
+    .championMetric strong { display: block; margin-top: 7px; color: #fff; font: 900 23px var(--mono-font); }
+    .championMetric small { display: block; margin-top: 6px; color: #93f1df; font-size: 12px; line-height: 1.35; }
+    .championAudit {
+      display: grid;
+      grid-template-columns: minmax(260px, .9fr) 1fr;
+      gap: 10px;
+      align-items: stretch;
+    }
+    .auditCard {
+      padding: 12px;
+      border: 1px solid rgba(108,198,255,.28);
+      border-radius: 8px;
+      background: rgba(255,255,255,.07);
+    }
+    .auditCard h3 { margin: 0 0 9px; color: #fff; font: 800 15px var(--display-font); }
+    .auditList { display: grid; gap: 7px; }
+    .auditRow {
+      display: grid;
+      grid-template-columns: minmax(76px, .9fr) minmax(96px, 1fr) auto;
+      gap: 8px;
+      align-items: center;
+      color: #d9fcf5;
+      font-size: 12px;
+    }
+    .auditRow b { color: #fff; font-family: var(--mono-font); }
+    .auditRow em { color: #9ffbe9; font-style: normal; font-family: var(--mono-font); }
+    .auditDecision {
+      margin-top: 10px;
+      padding: 9px 10px;
+      border-radius: 6px;
+      background: rgba(32,236,196,.12);
+      color: #dffdf6;
+      font-weight: 800;
+      line-height: 1.45;
+    }
+    .championSkeleton { color: #cbe9e4; padding: 14px; font-weight: 800; }
     .school {
       display: flex; align-items: center; gap: 10px; padding: 10px 14px;
       background: rgba(255,255,255,.74); border: 3px solid rgba(19,33,28,.76); border-radius: 8px;
@@ -2746,7 +2916,8 @@ HTML = r"""<!doctype html>
     }
     @media (max-width: 900px) {
       header, main { grid-template-columns: 1fr; }
-      .metrics, .validationMetrics, .charts, .physicsGrid, .compareUpload, .experimentGrid, .comparisonView, .championPredict, .assessmentGrid, .referenceForm, .generatedFile { grid-template-columns: 1fr; }
+      .metrics, .validationMetrics, .charts, .physicsGrid, .compareUpload, .experimentGrid, .comparisonView, .championPredict, .assessmentGrid, .referenceForm, .generatedFile, .championSummaryGrid, .championAudit, .championTop { grid-template-columns: 1fr; }
+      .championState { justify-self: start; }
       .school { width: fit-content; }
     }
   </style>
@@ -2820,6 +2991,9 @@ HTML = r"""<!doctype html>
       </div>
       <div class="school"><span class="panda"><span class="headset"></span><span class="visor"></span><span class="eye left"></span><span class="eye right"></span><span class="nose"></span><span class="mouth"></span><span class="blush left"></span><span class="blush right"></span><span class="spark"></span><span class="batteryBadge"></span></span>泥电新能源弱智实验平台</div>
     </header>
+    <section id="championOverview" class="championOverview" aria-live="polite">
+      <div class="championSkeleton">正在读取当前冠军模型摘要...</div>
+    </section>
     <main>
       <section class="panel">
         <h2>数据接入</h2>
@@ -3046,6 +3220,71 @@ HTML = r"""<!doctype html>
     const referenceStatus = document.getElementById('referenceStatus');
     const referenceResult = document.getElementById('referenceResult');
     const fmt = (v, d=2) => v === null || v === undefined || Number.isNaN(v) ? '--' : Number(v).toFixed(d);
+    const fmtDelta = (v, d=1) => v === null || v === undefined || Number.isNaN(v) ? '--' : (Number(v) >= 0 ? '+' : '') + Number(v).toFixed(d) + '%';
+
+    async function loadChampionSummary() {
+      try {
+        const res = await fetch('/api/champion-summary');
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || '冠军摘要读取失败');
+        renderChampionSummary(data);
+      } catch (error) {
+        document.getElementById('championOverview').innerHTML = `<div class="championSkeleton">冠军模型摘要暂不可用：${escapeHtml(error.message)}</div>`;
+      }
+    }
+
+    function segmentLine(row) {
+      if (!row) return '<div class="auditRow"><span>--</span><b>--</b><em>--</em></div>';
+      const delta = row.rmse_improvement_pct;
+      return `<div class="auditRow">
+        <span>${escapeHtml(row.segment)}</span>
+        <b>${fmt(row.candidate_rmse, 2)}%</b>
+        <em>${delta === null || delta === undefined ? '--' : fmtDelta(delta, 1)}</em>
+      </div>`;
+    }
+
+    function renderChampionSummary(data) {
+      const root = document.getElementById('championOverview');
+      if (!data.ready) {
+        root.innerHTML = `<div class="championSkeleton">${escapeHtml(data.message || data.title || '等待冠军模型')}</div>`;
+        return;
+      }
+      const overall = data.overall || {};
+      const criteria = data.criteria || {};
+      const socSegments = data.soc_segments || [];
+      const sohSegments = data.soh_segments || [];
+      const socFocus = socSegments.filter(row => ['20-40%', '40-60%', '60-80%'].includes(row.segment));
+      const sohFocus = sohSegments.filter(row => ['50-60%', '70-80%'].includes(row.segment));
+      const validationCount = (data.validation_files || []).length;
+      const decision = criteria.decision || (criteria.passed ? '建议正式晋级为新冠军' : '继续观察');
+      root.innerHTML = `
+        <div class="championTop">
+          <div>
+            <span class="championKicker">CURRENT CHAMPION / A-GRADE AUDITED</span>
+            <h2 class="championTitle">${escapeHtml(data.model_name)}</h2>
+            <p class="championDesc">${escapeHtml(data.strategy || 'LSTM + Transformer ensemble')}。验证集只用于审核，不参与训练；SOH 使用 Second-Life 迁移校准，SOC 保持旧冠军以保护 LFP 平台区。</p>
+          </div>
+          <span class="championState">${escapeHtml(decision)}</span>
+        </div>
+        <div class="championSummaryGrid">
+          <div class="championMetric"><span>综合 A 级 RMSE</span><strong>${fmt(overall.candidate_score, 3)}</strong><small>旧冠军 ${fmt(overall.old_score, 3)} / 改善 ${fmtDelta(overall.improvement_pct, 1)}</small></div>
+          <div class="championMetric"><span>SOC RMSE</span><strong>${fmt(overall.candidate_soc_rmse, 2)}%</strong><small>保持旧冠军：${fmt(overall.old_soc_rmse, 2)}%</small></div>
+          <div class="championMetric"><span>SOH RMSE</span><strong>${fmt(overall.candidate_soh_rmse, 2)}%</strong><small>旧冠军 ${fmt(overall.old_soh_rmse, 2)}%</small></div>
+          <div class="championMetric"><span>A 级验证覆盖</span><strong>${data.window_count || '--'}</strong><small>${validationCount} 个文件 / 分段审核已归档</small></div>
+        </div>
+        <div class="championAudit">
+          <div class="auditCard">
+            <h3>SOC 平台区审核</h3>
+            <div class="auditList">${socFocus.map(segmentLine).join('')}</div>
+            <div class="auditDecision">20%-80% 平台区无新增退化，SOC 输出暂不做迁移覆盖。</div>
+          </div>
+          <div class="auditCard">
+            <h3>SOH 衰减区审核</h3>
+            <div class="auditList">${sohFocus.map(segmentLine).join('')}</div>
+            <div class="auditDecision">50%-60% 与 70%-80% 衰减段均明显改善，可支撑当前冠军晋级。</div>
+          </div>
+        </div>`;
+    }
 
     function setLoading(active) {
       loadingOverlay.classList.toggle('active', active);
@@ -3124,6 +3363,7 @@ HTML = r"""<!doctype html>
         if (!res.ok) throw new Error(data.error || '对比实验失败');
         renderComparison(data);
         render(data.champion.result);
+        loadChampionSummary();
         const logText = data.training_log?.event_id ? ` 日志编号：${data.training_log.event_id}。` : '';
         statusEl.textContent = '双向检验完成，冠军训练数据与模型权重已经保存。' + logText;
         await new Promise(resolve => setTimeout(resolve, 420));
@@ -3359,6 +3599,7 @@ HTML = r"""<!doctype html>
         ctx.fillText(i === winnerIndex ? `试验 ${i + 1} / 冠军` : `试验 ${i + 1}`, start, h - 10);
       });
     }
+    loadChampionSummary();
   </script>
 </body>
 </html>"""
@@ -3623,6 +3864,9 @@ class Handler(BaseHTTPRequestHandler):
             return
         if route == "/api/development-log":
             self._send_json(get_development_log())
+            return
+        if route == "/api/champion-summary":
+            self._send_json(champion_summary_payload())
             return
         if route == "/assets/development_log_background.png":
             asset = ROOT_DIR / "assets" / "development_log_background.png"

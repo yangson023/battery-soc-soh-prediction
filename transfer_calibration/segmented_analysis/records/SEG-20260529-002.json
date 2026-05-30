@@ -1,0 +1,185 @@
+{
+  "event_id": "SEG-20260529-002",
+  "timestamp": "2026-05-29T17:56:51",
+  "candidate_metadata": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\models\\champion_lstm_transformer_transfer_secondlife_soh_only_metadata.json",
+  "validation_files": [
+    "validation_uconn_isu_ilcc_cell_02_rpt034_A_reference.csv",
+    "validation_uconn_isu_ilcc_cell_03_rpt037_A_reference.csv",
+    "validation_mathworks_secondlife_G11C1_cycling056_A_reference.csv",
+    "validation_mathworks_secondlife_G16C2_cycling035_A_reference.csv",
+    "validation_mathworks_secondlife_G17C2_cycling029_A_reference.csv",
+    "validation_mathworks_secondlife_G18C2_cycling037_A_reference.csv",
+    "validation_mathworks_secondlife_G1C1_cycling040_A_reference.csv"
+  ],
+  "window_count": 343,
+  "transfer_layer": {
+    "soc": {
+      "a": 1.0,
+      "b": 0.0
+    },
+    "soh": {
+      "a": 0.941062996581137,
+      "b": -0.06169793420435204
+    }
+  },
+  "overall": {
+    "old": {
+      "soc": {
+        "count": 343,
+        "mae": 24.624358165083052,
+        "rmse": 28.462537708981902
+      },
+      "soh": {
+        "count": 343,
+        "mae": 33.972511512630554,
+        "rmse": 35.78354214295092
+      },
+      "score": 32.12303992596641
+    },
+    "candidate": {
+      "soc": {
+        "count": 343,
+        "mae": 24.624358165083052,
+        "rmse": 28.462537708981902
+      },
+      "soh": {
+        "count": 343,
+        "mae": 22.173039865483677,
+        "rmse": 24.859088891978224
+      },
+      "score": 26.660813300480065
+    },
+    "score_improvement_pct": 17.004077565744318
+  },
+  "soc_segments": [
+    {
+      "segment": "0-20%",
+      "count": 70,
+      "old_mae": 36.96904980266968,
+      "candidate_mae": 36.96904980266968,
+      "old_rmse": 37.41611647046137,
+      "candidate_rmse": 37.41611647046137,
+      "rmse_improvement_pct": 0.0
+    },
+    {
+      "segment": "20-40%",
+      "count": 70,
+      "old_mae": 16.902112718121757,
+      "candidate_mae": 16.902112718121757,
+      "old_rmse": 17.859507275975943,
+      "candidate_rmse": 17.859507275975943,
+      "rmse_improvement_pct": 0.0
+    },
+    {
+      "segment": "40-60%",
+      "count": 70,
+      "old_mae": 5.48662845655267,
+      "candidate_mae": 5.48662845655267,
+      "old_rmse": 6.578620024105493,
+      "candidate_rmse": 6.578620024105493,
+      "rmse_improvement_pct": 0.0
+    },
+    {
+      "segment": "60-80%",
+      "count": 70,
+      "old_mae": 23.23412961792123,
+      "candidate_mae": 23.23412961792123,
+      "old_rmse": 23.93865214795388,
+      "candidate_rmse": 23.93865214795388,
+      "rmse_improvement_pct": 0.0
+    },
+    {
+      "segment": "80-100%",
+      "count": 63,
+      "old_mae": 42.29714934849068,
+      "candidate_mae": 42.29714934849068,
+      "old_rmse": 42.61329446882999,
+      "candidate_rmse": 42.61329446882999,
+      "rmse_improvement_pct": 0.0
+    }
+  ],
+  "soh_segments": [
+    {
+      "segment": "<50%",
+      "count": 0,
+      "old_mae": null,
+      "candidate_mae": null,
+      "old_rmse": null,
+      "candidate_rmse": null,
+      "rmse_improvement_pct": null
+    },
+    {
+      "segment": "50-60%",
+      "count": 245,
+      "old_mae": 40.836506730547455,
+      "candidate_mae": 29.037042343016072,
+      "old_rmse": 40.98198427651092,
+      "candidate_rmse": 29.24128219097264,
+      "rmse_improvement_pct": 28.648447098906182
+    },
+    {
+      "segment": "60-70%",
+      "count": 0,
+      "old_mae": null,
+      "candidate_mae": null,
+      "old_rmse": null,
+      "candidate_rmse": null,
+      "rmse_improvement_pct": null
+    },
+    {
+      "segment": "70-80%",
+      "count": 98,
+      "old_mae": 16.812523467838304,
+      "candidate_mae": 5.013033671652694,
+      "old_rmse": 16.816926619829648,
+      "candidate_rmse": 5.0277819619817405,
+      "rmse_improvement_pct": 70.10284889955314
+    },
+    {
+      "segment": "80-90%",
+      "count": 0,
+      "old_mae": null,
+      "candidate_mae": null,
+      "old_rmse": null,
+      "candidate_rmse": null,
+      "rmse_improvement_pct": null
+    },
+    {
+      "segment": "90-100%",
+      "count": 0,
+      "old_mae": null,
+      "candidate_mae": null,
+      "old_rmse": null,
+      "candidate_rmse": null,
+      "rmse_improvement_pct": null
+    },
+    {
+      "segment": ">100%",
+      "count": 0,
+      "old_mae": null,
+      "candidate_mae": null,
+      "old_rmse": null,
+      "candidate_rmse": null,
+      "rmse_improvement_pct": null
+    }
+  ],
+  "criteria": {
+    "score_improvement_at_least_10pct": true,
+    "soc_mae_delta": 0.0,
+    "soh_mae_delta": -11.799471647146877,
+    "plateau_worse_segments": [],
+    "soh_core_improved_segments": [
+      "50-60%",
+      "70-80%"
+    ],
+    "passed": true,
+    "decision": "建议正式晋级为新冠军"
+  },
+  "interpretation": "分段审核通过：候选模型在综合指标、LFP 平台区 SOC 和核心 SOH 衰减区均未出现不可接受恶化，可进入正式冠军替换步骤。",
+  "figures": [
+    "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\transfer_calibration\\segmented_analysis\\figures\\SEG-20260529-002_soc_segment_rmse.png",
+    "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\transfer_calibration\\segmented_analysis\\figures\\SEG-20260529-002_soh_segment_rmse.png"
+  ],
+  "record_path": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\transfer_calibration\\segmented_analysis\\records\\SEG-20260529-002.json",
+  "report_path": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\transfer_calibration\\segmented_analysis\\SEGMENTED_PROMOTION_REVIEW.md"
+}

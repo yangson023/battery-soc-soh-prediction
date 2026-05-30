@@ -1,0 +1,71 @@
+{
+  "saved_at": "2026-05-29T17:48:24",
+  "model_name": "Champion ensemble with Second-Life low-rate transfer calibration",
+  "base_model": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\models\\champion_lstm_transformer.npz",
+  "candidate_model": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\models\\champion_lstm_transformer_transfer_secondlife.npz",
+  "transfer_layer": {
+    "soc": {
+      "a": 1.006177636254005,
+      "b": 0.013397525972687377
+    },
+    "soh": {
+      "a": 0.941062996581137,
+      "b": -0.06169793420435204
+    }
+  },
+  "event_id": "TRF-20260529-001",
+  "promotion_status": "可晋级为新冠军",
+  "training_sources": [
+    "train_mathworks_secondlife_G13C1_cycling001_A_reference.csv",
+    "train_mathworks_secondlife_G13C1_cycling016_A_reference.csv",
+    "train_mathworks_secondlife_G13C1_cycling030_A_reference.csv",
+    "train_mathworks_secondlife_G15C1_cycling001_A_reference.csv",
+    "train_mathworks_secondlife_G15C1_cycling014_A_reference.csv",
+    "train_mathworks_secondlife_G15C1_cycling027_A_reference.csv",
+    "train_mathworks_secondlife_G16C1_cycling001_A_reference.csv",
+    "train_mathworks_secondlife_G16C1_cycling017_A_reference.csv",
+    "train_mathworks_secondlife_G16C1_cycling032_A_reference.csv",
+    "train_mathworks_secondlife_G16C3_cycling001_A_reference.csv",
+    "train_mathworks_secondlife_G16C3_cycling027_A_reference.csv",
+    "train_mathworks_secondlife_G16C3_cycling053_A_reference.csv",
+    "train_mathworks_secondlife_G17C1_cycling001_A_reference.csv",
+    "train_mathworks_secondlife_G17C1_cycling016_A_reference.csv",
+    "train_mathworks_secondlife_G17C1_cycling031_A_reference.csv",
+    "train_mathworks_secondlife_G17C3_cycling001_A_reference.csv",
+    "train_mathworks_secondlife_G17C3_cycling018_A_reference.csv",
+    "train_mathworks_secondlife_G17C3_cycling034_A_reference.csv",
+    "train_mathworks_secondlife_G18C1_cycling001_A_reference.csv",
+    "train_mathworks_secondlife_G18C1_cycling022_A_reference.csv",
+    "train_mathworks_secondlife_G18C1_cycling043_A_reference.csv",
+    "train_mathworks_secondlife_G18C3_cycling001_A_reference.csv",
+    "train_mathworks_secondlife_G18C3_cycling013_A_reference.csv",
+    "train_mathworks_secondlife_G18C3_cycling025_A_reference.csv",
+    "train_mathworks_secondlife_G3C1_cycling001_A_reference.csv",
+    "train_mathworks_secondlife_G3C1_cycling022_A_reference.csv",
+    "train_mathworks_secondlife_G3C1_cycling042_A_reference.csv",
+    "train_mathworks_secondlife_G5C1_cycling001_A_reference.csv",
+    "train_mathworks_secondlife_G5C1_cycling014_A_reference.csv",
+    "train_mathworks_secondlife_G5C1_cycling027_A_reference.csv",
+    "train_mathworks_secondlife_G6C1_cycling001_A_reference.csv",
+    "train_mathworks_secondlife_G6C1_cycling018_A_reference.csv",
+    "train_mathworks_secondlife_G6C1_cycling034_A_reference.csv",
+    "train_mathworks_secondlife_G8C1_cycling001_A_reference.csv",
+    "train_mathworks_secondlife_G8C1_cycling019_A_reference.csv",
+    "train_mathworks_secondlife_G8C1_cycling036_A_reference.csv"
+  ],
+  "validation_summary": {
+    "UConn-ISU-ILCC": {
+      "files": 2,
+      "windows": 98
+    },
+    "MathWorks Second-Life": {
+      "files": 5,
+      "windows": 245
+    },
+    "Combined A-grade": {
+      "files": 7,
+      "windows": 343
+    }
+  },
+  "note": "Candidate only; it does not replace champion_lstm_transformer.npz unless promotion criteria are met."
+}

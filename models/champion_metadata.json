@@ -1,0 +1,105 @@
+{
+  "saved_at": "2026-05-29T17:58:20",
+  "model_name": "LSTM + Transformer Encoder ensemble + SOH-only Second-Life transfer calibration",
+  "selection": {
+    "comparison_type": "bidirectional_proxy_consistency",
+    "winner": "A 组训练 / B 组检验",
+    "winner_score": 1.5303234799491838,
+    "candidate_scores": {
+      "A 组训练 / B 组检验": 1.5303234799491838,
+      "B 组训练 / A 组检验": 5.433304577654689
+    }
+  },
+  "features": [
+    "time_s",
+    "current_a",
+    "voltage_v",
+    "temperature_c",
+    "charge_ah"
+  ],
+  "training_sources": [
+    "finaldata_6and8.mat"
+  ],
+  "validation_sources": [
+    "finaldata_4.mat"
+  ],
+  "model_info": {
+    "name": "LSTM + Transformer Encoder ensemble + SOH-only Second-Life transfer calibration",
+    "lstm_loss": 0.0011512220995370103,
+    "transformer_loss": 9.939946573695219e-06,
+    "transformer_train_loss": 9.939946573695219e-06,
+    "ensemble_loss": 9.939934208687955e-06,
+    "lstm_weight": 9.014026937151302e-05,
+    "transformer_weight": 0.9999098597306284,
+    "transfer_strategy": "SOH-only calibration; SOC remains unchanged to protect LFP plateau bands."
+  },
+  "weights_path": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\models\\champion_lstm_transformer.npz",
+  "training_files": [
+    "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\models\\champion_training_finaldata_6and8.csv"
+  ],
+  "label_warning": "Current champion was promoted after A-grade segmented review. MathWorks SOH remains relative to second-life starting capacity.",
+  "promoted_from": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\models\\champion_lstm_transformer_transfer_secondlife_soh_only.npz",
+  "promotion_record": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\transfer_calibration\\segmented_analysis\\records\\SEG-20260529-002.json",
+  "promotion_status": "promoted_after_segmented_review",
+  "previous_champion_backup": {
+    "weights_path": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\models\\archive\\champion_lstm_transformer_before_soh_only_20260529_175820.npz",
+    "metadata_path": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\models\\archive\\champion_metadata_before_soh_only_20260529_175820.json"
+  },
+  "transfer_layer": {
+    "soc": {
+      "a": 1.0,
+      "b": 0.0
+    },
+    "soh": {
+      "a": 0.941062996581137,
+      "b": -0.06169793420435204
+    }
+  },
+  "validation_evidence": {
+    "overall": {
+      "old": {
+        "soc": {
+          "count": 343,
+          "mae": 24.624358165083052,
+          "rmse": 28.462537708981902
+        },
+        "soh": {
+          "count": 343,
+          "mae": 33.972511512630554,
+          "rmse": 35.78354214295092
+        },
+        "score": 32.12303992596641
+      },
+      "candidate": {
+        "soc": {
+          "count": 343,
+          "mae": 24.624358165083052,
+          "rmse": 28.462537708981902
+        },
+        "soh": {
+          "count": 343,
+          "mae": 22.173039865483677,
+          "rmse": 24.859088891978224
+        },
+        "score": 26.660813300480065
+      },
+      "score_improvement_pct": 17.004077565744318
+    },
+    "criteria": {
+      "score_improvement_at_least_10pct": true,
+      "soc_mae_delta": 0.0,
+      "soh_mae_delta": -11.799471647146877,
+      "plateau_worse_segments": [],
+      "soh_core_improved_segments": [
+        "50-60%",
+        "70-80%"
+      ],
+      "passed": true,
+      "decision": "建议正式晋级为新冠军"
+    },
+    "figures": [
+      "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\transfer_calibration\\segmented_analysis\\figures\\SEG-20260529-002_soc_segment_rmse.png",
+      "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\transfer_calibration\\segmented_analysis\\figures\\SEG-20260529-002_soh_segment_rmse.png"
+    ]
+  }
+}

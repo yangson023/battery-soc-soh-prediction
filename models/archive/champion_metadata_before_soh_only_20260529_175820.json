@@ -1,0 +1,40 @@
+{
+  "saved_at": "2026-05-26T21:01:26",
+  "model_name": "LSTM + Transformer Encoder ensemble",
+  "selection": {
+    "comparison_type": "bidirectional_proxy_consistency",
+    "winner": "A 组训练 / B 组检验",
+    "winner_score": 1.5303234799491838,
+    "candidate_scores": {
+      "A 组训练 / B 组检验": 1.5303234799491838,
+      "B 组训练 / A 组检验": 5.433304577654689
+    }
+  },
+  "features": [
+    "time_s",
+    "current_a",
+    "voltage_v",
+    "temperature_c",
+    "charge_ah"
+  ],
+  "training_sources": [
+    "finaldata_6and8.mat"
+  ],
+  "validation_sources": [
+    "finaldata_4.mat"
+  ],
+  "model_info": {
+    "name": "LSTM + Transformer Encoder ensemble",
+    "lstm_loss": 0.0011512220995370103,
+    "transformer_loss": 9.939946573695219e-06,
+    "transformer_train_loss": 9.939946573695219e-06,
+    "ensemble_loss": 9.939934208687955e-06,
+    "lstm_weight": 9.014026937151302e-05,
+    "transformer_weight": 0.9999098597306284
+  },
+  "weights_path": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\models\\champion_lstm_transformer.npz",
+  "training_files": [
+    "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\models\\champion_training_finaldata_6and8.csv"
+  ],
+  "label_warning": "本次 finaldata 数据不含独立 SOC/SOH 真值，冠军选择依据物理代理一致性分数，不属于正式精度结论。"
+}
