@@ -1,0 +1,306 @@
+{
+  "generated_at": "2026-05-31T22:10:54",
+  "files": [
+    {
+      "path": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\reference_labels\\validation_mathworks_secondlife_G11C1_cycling056_A_reference.csv",
+      "name": "validation_mathworks_secondlife_G11C1_cycling056_A_reference.csv",
+      "role": "formal_validation",
+      "label_grade": "A",
+      "soh_basis": "second_life_start"
+    },
+    {
+      "path": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\reference_labels\\validation_mathworks_secondlife_G16C2_cycling035_A_reference.csv",
+      "name": "validation_mathworks_secondlife_G16C2_cycling035_A_reference.csv",
+      "role": "formal_validation",
+      "label_grade": "A",
+      "soh_basis": "second_life_start"
+    },
+    {
+      "path": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\reference_labels\\validation_mathworks_secondlife_G17C2_cycling029_A_reference.csv",
+      "name": "validation_mathworks_secondlife_G17C2_cycling029_A_reference.csv",
+      "role": "formal_validation",
+      "label_grade": "A",
+      "soh_basis": "second_life_start"
+    },
+    {
+      "path": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\reference_labels\\validation_mathworks_secondlife_G18C2_cycling037_A_reference.csv",
+      "name": "validation_mathworks_secondlife_G18C2_cycling037_A_reference.csv",
+      "role": "formal_validation",
+      "label_grade": "A",
+      "soh_basis": "second_life_start"
+    },
+    {
+      "path": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\reference_labels\\validation_mathworks_secondlife_G1C1_cycling040_A_reference.csv",
+      "name": "validation_mathworks_secondlife_G1C1_cycling040_A_reference.csv",
+      "role": "formal_validation",
+      "label_grade": "A",
+      "soh_basis": "second_life_start"
+    },
+    {
+      "path": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\reference_labels\\validation_uconn_isu_ilcc_cell_02_rpt034_A_reference.csv",
+      "name": "validation_uconn_isu_ilcc_cell_02_rpt034_A_reference.csv",
+      "role": "formal_validation",
+      "label_grade": "A",
+      "soh_basis": "absolute_bol"
+    },
+    {
+      "path": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\reference_labels\\validation_uconn_isu_ilcc_cell_03_rpt037_A_reference.csv",
+      "name": "validation_uconn_isu_ilcc_cell_03_rpt037_A_reference.csv",
+      "role": "formal_validation",
+      "label_grade": "A",
+      "soh_basis": "absolute_bol"
+    },
+    {
+      "path": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\second_life_split\\train\\train_mathworks_secondlife_G13C1_cycling001_A_reference.csv",
+      "name": "train_mathworks_secondlife_G13C1_cycling001_A_reference.csv",
+      "role": "transfer_train",
+      "label_grade": "A",
+      "soh_basis": "second_life_start"
+    },
+    {
+      "path": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\second_life_split\\train\\train_mathworks_secondlife_G13C1_cycling016_A_reference.csv",
+      "name": "train_mathworks_secondlife_G13C1_cycling016_A_reference.csv",
+      "role": "transfer_train",
+      "label_grade": "A",
+      "soh_basis": "second_life_start"
+    },
+    {
+      "path": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\second_life_split\\train\\train_mathworks_secondlife_G13C1_cycling030_A_reference.csv",
+      "name": "train_mathworks_secondlife_G13C1_cycling030_A_reference.csv",
+      "role": "transfer_train",
+      "label_grade": "A",
+      "soh_basis": "second_life_start"
+    },
+    {
+      "path": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\second_life_split\\train\\train_mathworks_secondlife_G15C1_cycling001_A_reference.csv",
+      "name": "train_mathworks_secondlife_G15C1_cycling001_A_reference.csv",
+      "role": "transfer_train",
+      "label_grade": "A",
+      "soh_basis": "second_life_start"
+    },
+    {
+      "path": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\second_life_split\\train\\train_mathworks_secondlife_G15C1_cycling014_A_reference.csv",
+      "name": "train_mathworks_secondlife_G15C1_cycling014_A_reference.csv",
+      "role": "transfer_train",
+      "label_grade": "A",
+      "soh_basis": "second_life_start"
+    },
+    {
+      "path": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\second_life_split\\train\\train_mathworks_secondlife_G15C1_cycling027_A_reference.csv",
+      "name": "train_mathworks_secondlife_G15C1_cycling027_A_reference.csv",
+      "role": "transfer_train",
+      "label_grade": "A",
+      "soh_basis": "second_life_start"
+    },
+    {
+      "path": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\second_life_split\\train\\train_mathworks_secondlife_G16C1_cycling001_A_reference.csv",
+      "name": "train_mathworks_secondlife_G16C1_cycling001_A_reference.csv",
+      "role": "transfer_train",
+      "label_grade": "A",
+      "soh_basis": "second_life_start"
+    },
+    {
+      "path": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\second_life_split\\train\\train_mathworks_secondlife_G16C1_cycling017_A_reference.csv",
+      "name": "train_mathworks_secondlife_G16C1_cycling017_A_reference.csv",
+      "role": "transfer_train",
+      "label_grade": "A",
+      "soh_basis": "second_life_start"
+    },
+    {
+      "path": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\second_life_split\\train\\train_mathworks_secondlife_G16C1_cycling032_A_reference.csv",
+      "name": "train_mathworks_secondlife_G16C1_cycling032_A_reference.csv",
+      "role": "transfer_train",
+      "label_grade": "A",
+      "soh_basis": "second_life_start"
+    },
+    {
+      "path": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\second_life_split\\train\\train_mathworks_secondlife_G16C3_cycling001_A_reference.csv",
+      "name": "train_mathworks_secondlife_G16C3_cycling001_A_reference.csv",
+      "role": "transfer_train",
+      "label_grade": "A",
+      "soh_basis": "second_life_start"
+    },
+    {
+      "path": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\second_life_split\\train\\train_mathworks_secondlife_G16C3_cycling027_A_reference.csv",
+      "name": "train_mathworks_secondlife_G16C3_cycling027_A_reference.csv",
+      "role": "transfer_train",
+      "label_grade": "A",
+      "soh_basis": "second_life_start"
+    },
+    {
+      "path": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\second_life_split\\train\\train_mathworks_secondlife_G16C3_cycling053_A_reference.csv",
+      "name": "train_mathworks_secondlife_G16C3_cycling053_A_reference.csv",
+      "role": "transfer_train",
+      "label_grade": "A",
+      "soh_basis": "second_life_start"
+    },
+    {
+      "path": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\second_life_split\\train\\train_mathworks_secondlife_G17C1_cycling001_A_reference.csv",
+      "name": "train_mathworks_secondlife_G17C1_cycling001_A_reference.csv",
+      "role": "transfer_train",
+      "label_grade": "A",
+      "soh_basis": "second_life_start"
+    },
+    {
+      "path": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\second_life_split\\train\\train_mathworks_secondlife_G17C1_cycling016_A_reference.csv",
+      "name": "train_mathworks_secondlife_G17C1_cycling016_A_reference.csv",
+      "role": "transfer_train",
+      "label_grade": "A",
+      "soh_basis": "second_life_start"
+    },
+    {
+      "path": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\second_life_split\\train\\train_mathworks_secondlife_G17C1_cycling031_A_reference.csv",
+      "name": "train_mathworks_secondlife_G17C1_cycling031_A_reference.csv",
+      "role": "transfer_train",
+      "label_grade": "A",
+      "soh_basis": "second_life_start"
+    },
+    {
+      "path": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\second_life_split\\train\\train_mathworks_secondlife_G17C3_cycling001_A_reference.csv",
+      "name": "train_mathworks_secondlife_G17C3_cycling001_A_reference.csv",
+      "role": "transfer_train",
+      "label_grade": "A",
+      "soh_basis": "second_life_start"
+    },
+    {
+      "path": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\second_life_split\\train\\train_mathworks_secondlife_G17C3_cycling018_A_reference.csv",
+      "name": "train_mathworks_secondlife_G17C3_cycling018_A_reference.csv",
+      "role": "transfer_train",
+      "label_grade": "A",
+      "soh_basis": "second_life_start"
+    },
+    {
+      "path": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\second_life_split\\train\\train_mathworks_secondlife_G17C3_cycling034_A_reference.csv",
+      "name": "train_mathworks_secondlife_G17C3_cycling034_A_reference.csv",
+      "role": "transfer_train",
+      "label_grade": "A",
+      "soh_basis": "second_life_start"
+    },
+    {
+      "path": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\second_life_split\\train\\train_mathworks_secondlife_G18C1_cycling001_A_reference.csv",
+      "name": "train_mathworks_secondlife_G18C1_cycling001_A_reference.csv",
+      "role": "transfer_train",
+      "label_grade": "A",
+      "soh_basis": "second_life_start"
+    },
+    {
+      "path": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\second_life_split\\train\\train_mathworks_secondlife_G18C1_cycling022_A_reference.csv",
+      "name": "train_mathworks_secondlife_G18C1_cycling022_A_reference.csv",
+      "role": "transfer_train",
+      "label_grade": "A",
+      "soh_basis": "second_life_start"
+    },
+    {
+      "path": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\second_life_split\\train\\train_mathworks_secondlife_G18C1_cycling043_A_reference.csv",
+      "name": "train_mathworks_secondlife_G18C1_cycling043_A_reference.csv",
+      "role": "transfer_train",
+      "label_grade": "A",
+      "soh_basis": "second_life_start"
+    },
+    {
+      "path": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\second_life_split\\train\\train_mathworks_secondlife_G18C3_cycling001_A_reference.csv",
+      "name": "train_mathworks_secondlife_G18C3_cycling001_A_reference.csv",
+      "role": "transfer_train",
+      "label_grade": "A",
+      "soh_basis": "second_life_start"
+    },
+    {
+      "path": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\second_life_split\\train\\train_mathworks_secondlife_G18C3_cycling013_A_reference.csv",
+      "name": "train_mathworks_secondlife_G18C3_cycling013_A_reference.csv",
+      "role": "transfer_train",
+      "label_grade": "A",
+      "soh_basis": "second_life_start"
+    },
+    {
+      "path": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\second_life_split\\train\\train_mathworks_secondlife_G18C3_cycling025_A_reference.csv",
+      "name": "train_mathworks_secondlife_G18C3_cycling025_A_reference.csv",
+      "role": "transfer_train",
+      "label_grade": "A",
+      "soh_basis": "second_life_start"
+    },
+    {
+      "path": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\second_life_split\\train\\train_mathworks_secondlife_G3C1_cycling001_A_reference.csv",
+      "name": "train_mathworks_secondlife_G3C1_cycling001_A_reference.csv",
+      "role": "transfer_train",
+      "label_grade": "A",
+      "soh_basis": "second_life_start"
+    },
+    {
+      "path": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\second_life_split\\train\\train_mathworks_secondlife_G3C1_cycling022_A_reference.csv",
+      "name": "train_mathworks_secondlife_G3C1_cycling022_A_reference.csv",
+      "role": "transfer_train",
+      "label_grade": "A",
+      "soh_basis": "second_life_start"
+    },
+    {
+      "path": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\second_life_split\\train\\train_mathworks_secondlife_G3C1_cycling042_A_reference.csv",
+      "name": "train_mathworks_secondlife_G3C1_cycling042_A_reference.csv",
+      "role": "transfer_train",
+      "label_grade": "A",
+      "soh_basis": "second_life_start"
+    },
+    {
+      "path": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\second_life_split\\train\\train_mathworks_secondlife_G5C1_cycling001_A_reference.csv",
+      "name": "train_mathworks_secondlife_G5C1_cycling001_A_reference.csv",
+      "role": "transfer_train",
+      "label_grade": "A",
+      "soh_basis": "second_life_start"
+    },
+    {
+      "path": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\second_life_split\\train\\train_mathworks_secondlife_G5C1_cycling014_A_reference.csv",
+      "name": "train_mathworks_secondlife_G5C1_cycling014_A_reference.csv",
+      "role": "transfer_train",
+      "label_grade": "A",
+      "soh_basis": "second_life_start"
+    },
+    {
+      "path": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\second_life_split\\train\\train_mathworks_secondlife_G5C1_cycling027_A_reference.csv",
+      "name": "train_mathworks_secondlife_G5C1_cycling027_A_reference.csv",
+      "role": "transfer_train",
+      "label_grade": "A",
+      "soh_basis": "second_life_start"
+    },
+    {
+      "path": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\second_life_split\\train\\train_mathworks_secondlife_G6C1_cycling001_A_reference.csv",
+      "name": "train_mathworks_secondlife_G6C1_cycling001_A_reference.csv",
+      "role": "transfer_train",
+      "label_grade": "A",
+      "soh_basis": "second_life_start"
+    },
+    {
+      "path": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\second_life_split\\train\\train_mathworks_secondlife_G6C1_cycling018_A_reference.csv",
+      "name": "train_mathworks_secondlife_G6C1_cycling018_A_reference.csv",
+      "role": "transfer_train",
+      "label_grade": "A",
+      "soh_basis": "second_life_start"
+    },
+    {
+      "path": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\second_life_split\\train\\train_mathworks_secondlife_G6C1_cycling034_A_reference.csv",
+      "name": "train_mathworks_secondlife_G6C1_cycling034_A_reference.csv",
+      "role": "transfer_train",
+      "label_grade": "A",
+      "soh_basis": "second_life_start"
+    },
+    {
+      "path": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\second_life_split\\train\\train_mathworks_secondlife_G8C1_cycling001_A_reference.csv",
+      "name": "train_mathworks_secondlife_G8C1_cycling001_A_reference.csv",
+      "role": "transfer_train",
+      "label_grade": "A",
+      "soh_basis": "second_life_start"
+    },
+    {
+      "path": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\second_life_split\\train\\train_mathworks_secondlife_G8C1_cycling019_A_reference.csv",
+      "name": "train_mathworks_secondlife_G8C1_cycling019_A_reference.csv",
+      "role": "transfer_train",
+      "label_grade": "A",
+      "soh_basis": "second_life_start"
+    },
+    {
+      "path": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\second_life_split\\train\\train_mathworks_secondlife_G8C1_cycling036_A_reference.csv",
+      "name": "train_mathworks_secondlife_G8C1_cycling036_A_reference.csv",
+      "role": "transfer_train",
+      "label_grade": "A",
+      "soh_basis": "second_life_start"
+    }
+  ]
+}

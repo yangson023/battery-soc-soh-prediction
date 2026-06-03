@@ -1,0 +1,2172 @@
+{
+  "generated_at": "2026-05-31T22:10:23",
+  "method": "physical_enhanced_feature_enrichment_v1",
+  "features": [
+    "dv_dt_v_per_s",
+    "di_dt_a_per_s",
+    "dt_dt_c_per_s",
+    "dq_dv_ah_per_v",
+    "abs_current_a",
+    "abs_power_w"
+  ],
+  "summary": {
+    "processed_files": 43,
+    "total_rows": 150867,
+    "role_counts": {
+      "formal_validation": 7,
+      "transfer_train": 36
+    }
+  },
+  "processed": [
+    {
+      "file": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\reference_labels\\validation_mathworks_secondlife_G11C1_cycling056_A_reference.csv",
+      "name": "validation_mathworks_secondlife_G11C1_cycling056_A_reference.csv",
+      "role": "formal_validation",
+      "rows": 3647,
+      "features": {
+        "dv_dt_v_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -0.0176687499999999,
+          "max": 1.855468750000533e-05,
+          "mean": -0.0004125956479640801
+        },
+        "di_dt_a_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -2.081298828149336e-05,
+          "max": 2.6855468749920064e-06,
+          "mean": -2.301160949945905e-08
+        },
+        "dt_dt_c_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 0.0,
+          "max": 0.0,
+          "mean": 0.0
+        },
+        "dq_dv_ah_per_v": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -63.20786715523935,
+          "max": 63.208481224145686,
+          "mean": -2.8149564373786795
+        },
+        "abs_current_a": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 0.599917602539062,
+          "max": 0.600005737304688,
+          "mean": 0.5999889259767232
+        },
+        "abs_power_w": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 1.1978500682054762,
+          "max": 2.095100679688452,
+          "mean": 1.8831160573476602
+        }
+      }
+    },
+    {
+      "file": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\reference_labels\\validation_mathworks_secondlife_G16C2_cycling035_A_reference.csv",
+      "name": "validation_mathworks_secondlife_G16C2_cycling035_A_reference.csv",
+      "role": "formal_validation",
+      "rows": 3613,
+      "features": {
+        "dv_dt_v_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -0.017794335937499905,
+          "max": 2.9003906250046896e-05,
+          "mean": -0.00041556664410635205
+        },
+        "di_dt_a_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -2.1484374999991562e-05,
+          "max": 4.913330078015754e-06,
+          "mean": -2.625204340214509e-08
+        },
+        "dt_dt_c_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 0.0,
+          "max": 0.0,
+          "mean": 0.0
+        },
+        "dq_dv_ah_per_v": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -131.2765224457309,
+          "max": 131.27693641887737,
+          "mean": -2.9194519539475725
+        },
+        "abs_current_a": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 0.599897766113281,
+          "max": 0.599997192382812,
+          "mean": 0.5999791890895831
+        },
+        "abs_power_w": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 1.1967928605903377,
+          "max": 2.091977784429192,
+          "mean": 1.8810724505153984
+        }
+      }
+    },
+    {
+      "file": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\reference_labels\\validation_mathworks_secondlife_G17C2_cycling029_A_reference.csv",
+      "name": "validation_mathworks_secondlife_G17C2_cycling029_A_reference.csv",
+      "role": "formal_validation",
+      "rows": 3614,
+      "features": {
+        "dv_dt_v_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -0.018309765624999974,
+          "max": 9.667968750015632e-06,
+          "mean": -0.0004162216380741561
+        },
+        "di_dt_a_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -1.5960693359462486e-05,
+          "max": 3.875732421998457e-06,
+          "mean": -2.508791494448291e-08
+        },
+        "dt_dt_c_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 0.0,
+          "max": 0.0,
+          "mean": 0.0
+        },
+        "dq_dv_ah_per_v": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -142.2166377401632,
+          "max": 71.10834056468781,
+          "mean": -2.8657740443605046
+        },
+        "abs_current_a": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 0.599888977050781,
+          "max": 0.599991577148438,
+          "mean": 0.5999696102005116
+        },
+        "abs_power_w": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 1.1936599070540064,
+          "max": 2.0903557888904087,
+          "mean": 1.881882901140225
+        }
+      }
+    },
+    {
+      "file": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\reference_labels\\validation_mathworks_secondlife_G18C2_cycling037_A_reference.csv",
+      "name": "validation_mathworks_secondlife_G18C2_cycling037_A_reference.csv",
+      "role": "formal_validation",
+      "rows": 3603,
+      "features": {
+        "dv_dt_v_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -0.019267968749999698,
+          "max": 6.640624999887379e-06,
+          "mean": -0.0004170579963745489
+        },
+        "di_dt_a_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -2.127075195301753e-05,
+          "max": 3.540039062499556e-06,
+          "mean": -2.2657374822236838e-08
+        },
+        "dt_dt_c_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 0.0,
+          "max": 0.0,
+          "mean": 0.0
+        },
+        "dq_dv_ah_per_v": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -131.26992522368516,
+          "max": 85.32699652988617,
+          "mean": -2.982726937700662
+        },
+        "abs_current_a": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 0.599875183105469,
+          "max": 0.599965026855469,
+          "mean": 0.5999503773507429
+        },
+        "abs_power_w": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 1.1971759770516044,
+          "max": 2.092643955554009,
+          "mean": 1.8865017990002317
+        }
+      }
+    },
+    {
+      "file": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\reference_labels\\validation_mathworks_secondlife_G1C1_cycling040_A_reference.csv",
+      "name": "validation_mathworks_secondlife_G1C1_cycling040_A_reference.csv",
+      "role": "formal_validation",
+      "rows": 3644,
+      "features": {
+        "dv_dt_v_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -0.019657812499999983,
+          "max": 1.1230468749845457e-05,
+          "mean": -0.00041457527571007134
+        },
+        "di_dt_a_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -1.531982421898448e-05,
+          "max": 6.317138671996236e-06,
+          "mean": -1.4052825492322722e-08
+        },
+        "dt_dt_c_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 0.0,
+          "max": 0.0,
+          "mean": 0.0
+        },
+        "dq_dv_ah_per_v": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -113.77858217015806,
+          "max": 142.22182437227696,
+          "mean": -3.1602382148373738
+        },
+        "abs_current_a": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 0.599949279785156,
+          "max": 0.600027465820313,
+          "mean": 0.6000062359371249
+        },
+        "abs_power_w": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 1.1926768524887563,
+          "max": 2.093029459785604,
+          "mean": 1.885546135432934
+        }
+      }
+    },
+    {
+      "file": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\reference_labels\\validation_uconn_isu_ilcc_cell_02_rpt034_A_reference.csv",
+      "name": "validation_uconn_isu_ilcc_cell_02_rpt034_A_reference.csv",
+      "role": "formal_validation",
+      "rows": 8697,
+      "features": {
+        "dv_dt_v_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -0.008100000000000218,
+          "max": 0.0003500000000000725,
+          "mean": -0.0002139731495525737
+        },
+        "di_dt_a_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -0.0005599975585939831,
+          "max": 0.0006222195095503792,
+          "mean": 8.754776811639676e-08
+        },
+        "dt_dt_c_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 0.0,
+          "max": 0.0,
+          "mean": 0.0
+        },
+        "dq_dv_ah_per_v": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -0.7407407407440029,
+          "max": 0.7405925925939588,
+          "mean": -0.12760070390582293
+        },
+        "abs_current_a": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 0.399549987792969,
+          "max": 0.400109985351563,
+          "mean": 0.3997346579148275
+        },
+        "abs_power_w": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 0.798820290594483,
+          "max": 1.3794862878540048,
+          "mean": 1.2786761834604172
+        }
+      }
+    },
+    {
+      "file": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\reference_labels\\validation_uconn_isu_ilcc_cell_03_rpt037_A_reference.csv",
+      "name": "validation_uconn_isu_ilcc_cell_03_rpt037_A_reference.csv",
+      "role": "formal_validation",
+      "rows": 8626,
+      "features": {
+        "dv_dt_v_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -0.00766666666668565,
+          "max": 0.00034999999999985043,
+          "mean": -0.0002094418195648308
+        },
+        "di_dt_a_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -0.0003699951171880489,
+          "max": 0.0003699951171880489,
+          "mean": -3.4162974884406845e-08
+        },
+        "dt_dt_c_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 0.0,
+          "max": 0.0,
+          "mean": 0.0
+        },
+        "dq_dv_ah_per_v": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -0.7416296296305743,
+          "max": 0.7411851851874736,
+          "mean": -0.13020592822066013
+        },
+        "abs_current_a": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 0.399920013427734,
+          "max": 0.400290008544922,
+          "mean": 0.40015888463707366
+        },
+        "abs_power_w": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 0.8001799597045909,
+          "max": 1.3837632384613023,
+          "mean": 1.2795011907411888
+        }
+      }
+    },
+    {
+      "file": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\second_life_split\\train\\train_mathworks_secondlife_G13C1_cycling001_A_reference.csv",
+      "name": "train_mathworks_secondlife_G13C1_cycling001_A_reference.csv",
+      "role": "transfer_train",
+      "rows": 739,
+      "features": {
+        "dv_dt_v_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -0.035410742187499844,
+          "max": 0.0,
+          "mean": -0.0004714253055226652
+        },
+        "di_dt_a_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -0.000152587890625,
+          "max": 2.1972656250035527e-05,
+          "mean": -6.858402401897529e-07
+        },
+        "dt_dt_c_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 0.0,
+          "max": 0.0,
+          "mean": 0.0
+        },
+        "dq_dv_ah_per_v": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -14.16768837802038,
+          "max": 0.0,
+          "mean": -6.488073915768923
+        },
+        "abs_current_a": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 4.76615087890625,
+          "max": 4.76670751953125,
+          "mean": 4.766642150631132
+        },
+        "abs_power_w": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 14.342324130518056,
+          "max": 15.999782322719572,
+          "mean": 14.838464730525311
+        }
+      }
+    },
+    {
+      "file": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\second_life_split\\train\\train_mathworks_secondlife_G13C1_cycling016_A_reference.csv",
+      "name": "train_mathworks_secondlife_G13C1_cycling016_A_reference.csv",
+      "role": "transfer_train",
+      "rows": 5776,
+      "features": {
+        "dv_dt_v_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -0.021476757812499914,
+          "max": 3.457031249998188e-05,
+          "mean": -0.00026580988072952733
+        },
+        "di_dt_a_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -1.8310546875011102e-05,
+          "max": 3.997802734467815e-06,
+          "mean": -7.153878251559628e-09
+        },
+        "dt_dt_c_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 0.0,
+          "max": 0.0,
+          "mean": 0.0
+        },
+        "dq_dv_ah_per_v": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -142.22095628987051,
+          "max": 155.1509627595846,
+          "mean": -5.080575075390136
+        },
+        "abs_current_a": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 0.599927490234375,
+          "max": 0.600002685546875,
+          "mean": 0.5999820983759915
+        },
+        "abs_power_w": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 1.1903935478999252,
+          "max": 2.104948712024689,
+          "mean": 1.9159308982890277
+        }
+      }
+    },
+    {
+      "file": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\second_life_split\\train\\train_mathworks_secondlife_G13C1_cycling030_A_reference.csv",
+      "name": "train_mathworks_secondlife_G13C1_cycling030_A_reference.csv",
+      "role": "transfer_train",
+      "rows": 3539,
+      "features": {
+        "dv_dt_v_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -0.016115625000000078,
+          "max": 1.1425781250018474e-05,
+          "mean": -0.0004267447327988132
+        },
+        "di_dt_a_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -1.9134521483998856e-05,
+          "max": 3.570556640519751e-06,
+          "mean": -2.5973140806165214e-08
+        },
+        "dt_dt_c_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 0.0,
+          "max": 0.0,
+          "mean": 0.0
+        },
+        "dq_dv_ah_per_v": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -34.82889916289286,
+          "max": 14.58643310777833,
+          "mean": -2.335148225782507
+        },
+        "abs_current_a": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 0.599912475585938,
+          "max": 0.600007385253906,
+          "mean": 0.5999871930857775
+        },
+        "abs_power_w": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 1.191343703477193,
+          "max": 2.09234309633918,
+          "mean": 1.8782156954053741
+        }
+      }
+    },
+    {
+      "file": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\second_life_split\\train\\train_mathworks_secondlife_G15C1_cycling001_A_reference.csv",
+      "name": "train_mathworks_secondlife_G15C1_cycling001_A_reference.csv",
+      "role": "transfer_train",
+      "rows": 849,
+      "features": {
+        "dv_dt_v_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -0.03432890625000007,
+          "max": 0.0,
+          "mean": -0.00039171957818021227
+        },
+        "di_dt_a_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -0.00018530273437500355,
+          "max": 2.9418945314940714e-05,
+          "mean": -7.896468271553688e-07
+        },
+        "dt_dt_c_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 0.0,
+          "max": 0.0,
+          "mean": 0.0
+        },
+        "dq_dv_ah_per_v": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -13.464381095954154,
+          "max": 0.0,
+          "mean": -6.755488490297411
+        },
+        "abs_current_a": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 3.9895986328125,
+          "max": 3.99043481445312,
+          "mean": 3.9903376200286185
+        },
+        "abs_power_w": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 12.184729702825894,
+          "max": 13.508738892905045,
+          "mean": 12.534302210334033
+        }
+      }
+    },
+    {
+      "file": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\second_life_split\\train\\train_mathworks_secondlife_G15C1_cycling014_A_reference.csv",
+      "name": "train_mathworks_secondlife_G15C1_cycling014_A_reference.csv",
+      "role": "transfer_train",
+      "rows": 631,
+      "features": {
+        "dv_dt_v_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -0.034601562500000016,
+          "max": 0.0,
+          "mean": -0.0005363587683240888
+        },
+        "di_dt_a_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -0.0001685791015650917,
+          "max": 3.210449219004374e-05,
+          "mean": -9.570235118065748e-07
+        },
+        "dt_dt_c_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 0.0,
+          "max": 0.0,
+          "mean": 0.0
+        },
+        "dq_dv_ah_per_v": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -7.642897025813196,
+          "max": 0.0,
+          "mean": -4.679967430746025
+        },
+        "abs_current_a": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 3.98954272460937,
+          "max": 3.99024243164062,
+          "mean": 3.9901390847086717
+        },
+        "abs_power_w": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 12.184211449553647,
+          "max": 13.531939840957053,
+          "mean": 12.486751654452247
+        }
+      }
+    },
+    {
+      "file": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\second_life_split\\train\\train_mathworks_secondlife_G15C1_cycling027_A_reference.csv",
+      "name": "train_mathworks_secondlife_G15C1_cycling027_A_reference.csv",
+      "role": "transfer_train",
+      "rows": 3799,
+      "features": {
+        "dv_dt_v_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -0.015777734375000074,
+          "max": 5.371093749984013e-06,
+          "mean": -0.0003970392599203738
+        },
+        "di_dt_a_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -2.3132324219021783e-05,
+          "max": 4.730224609506006e-06,
+          "mean": -2.0452159490899018e-08
+        },
+        "dt_dt_c_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 0.0,
+          "max": 0.0,
+          "mean": 0.0
+        },
+        "dq_dv_ah_per_v": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -50.1952256969474,
+          "max": 131.2777777644633,
+          "mean": -2.5212208098214752
+        },
+        "abs_current_a": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 0.599904113769531,
+          "max": 0.6,
+          "mean": 0.5999818998388504
+        },
+        "abs_power_w": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 1.1947759676434988,
+          "max": 2.0947564326625816,
+          "mean": 1.8820665617023424
+        }
+      }
+    },
+    {
+      "file": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\second_life_split\\train\\train_mathworks_secondlife_G16C1_cycling001_A_reference.csv",
+      "name": "train_mathworks_secondlife_G16C1_cycling001_A_reference.csv",
+      "role": "transfer_train",
+      "rows": 1639,
+      "features": {
+        "dv_dt_v_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -0.03149257812499995,
+          "max": 0.0,
+          "mean": -0.00038335559744890176
+        },
+        "di_dt_a_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -0.00012109375000490807,
+          "max": 2.1118164059918954e-05,
+          "mean": -2.7139976739151394e-07
+        },
+        "dt_dt_c_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 0.0,
+          "max": 0.0,
+          "mean": 0.0
+        },
+        "dq_dv_ah_per_v": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -15.86136924337838,
+          "max": 0.0,
+          "mean": -5.795779040011411
+        },
+        "abs_current_a": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 2.54244555664062,
+          "max": 2.5429453125,
+          "mean": 2.5428536697955595
+        },
+        "abs_power_w": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 7.183196398189544,
+          "max": 8.774703617064745,
+          "mean": 8.028412383820976
+        }
+      }
+    },
+    {
+      "file": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\second_life_split\\train\\train_mathworks_secondlife_G16C1_cycling017_A_reference.csv",
+      "name": "train_mathworks_secondlife_G16C1_cycling017_A_reference.csv",
+      "role": "transfer_train",
+      "rows": 5153,
+      "features": {
+        "dv_dt_v_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -0.01868359374999984,
+          "max": 1.972656249993321e-05,
+          "mean": -0.00029647633963225304
+        },
+        "di_dt_a_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -2.1759033203005984e-05,
+          "max": 3.3264160159696132e-06,
+          "mean": -1.3413994654267475e-08
+        },
+        "dt_dt_c_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 0.0,
+          "max": 0.0,
+          "mean": 0.0
+        },
+        "dq_dv_ah_per_v": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -142.23224103916664,
+          "max": 142.2248408650749,
+          "mean": -5.430789181956567
+        },
+        "abs_current_a": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 0.599934509277344,
+          "max": 0.600020080566406,
+          "mean": 0.6000052500776057
+        },
+        "abs_power_w": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 1.1921462827849392,
+          "max": 2.1029480918756973,
+          "mean": 1.9096906530193631
+        }
+      }
+    },
+    {
+      "file": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\second_life_split\\train\\train_mathworks_secondlife_G16C1_cycling032_A_reference.csv",
+      "name": "train_mathworks_secondlife_G16C1_cycling032_A_reference.csv",
+      "role": "transfer_train",
+      "rows": 3671,
+      "features": {
+        "dv_dt_v_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -0.018652539062500084,
+          "max": 1.0937499999918998e-05,
+          "mean": -0.0004096388128660447
+        },
+        "di_dt_a_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -2.575683593702971e-05,
+          "max": 3.509521484479361e-06,
+          "mean": -2.3817178242457865e-08
+        },
+        "dt_dt_c_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 0.0,
+          "max": 0.0,
+          "mean": 0.0
+        },
+        "dq_dv_ah_per_v": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -131.28267896295287,
+          "max": 94.81542727607685,
+          "mean": -2.995544156447042
+        },
+        "abs_current_a": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 0.599930053710938,
+          "max": 0.600023132324219,
+          "mean": 0.6000073607467366
+        },
+        "abs_power_w": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 1.1947817817991977,
+          "max": 2.0911792347400207,
+          "mean": 1.8862125474007165
+        }
+      }
+    },
+    {
+      "file": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\second_life_split\\train\\train_mathworks_secondlife_G16C3_cycling001_A_reference.csv",
+      "name": "train_mathworks_secondlife_G16C3_cycling001_A_reference.csv",
+      "role": "transfer_train",
+      "rows": 1640,
+      "features": {
+        "dv_dt_v_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -0.02975214843750007,
+          "max": 0.0,
+          "mean": -0.00036907327791539635
+        },
+        "di_dt_a_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -0.00014050292968992295,
+          "max": 3.0517578125e-05,
+          "mean": -1.6754894721962768e-07
+        },
+        "dt_dt_c_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 0.0,
+          "max": 0.0,
+          "mean": 0.0
+        },
+        "dq_dv_ah_per_v": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -21.399506903387937,
+          "max": 0.0,
+          "mean": -6.245219348927987
+        },
+        "abs_current_a": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 2.54243188476562,
+          "max": 2.54289306640625,
+          "mean": 2.5427921581733517
+        },
+        "abs_power_w": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 7.190467420655251,
+          "max": 8.724240801765902,
+          "mean": 8.017773511337094
+        }
+      }
+    },
+    {
+      "file": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\second_life_split\\train\\train_mathworks_secondlife_G16C3_cycling027_A_reference.csv",
+      "name": "train_mathworks_secondlife_G16C3_cycling027_A_reference.csv",
+      "role": "transfer_train",
+      "rows": 5329,
+      "features": {
+        "dv_dt_v_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -0.022804492187500136,
+          "max": 3.388671875015348e-05,
+          "mean": -0.0002869603342266373
+        },
+        "di_dt_a_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -2.615356445345718e-05,
+          "max": 6.34765624996092e-06,
+          "mean": -1.3434835481706398e-08
+        },
+        "dt_dt_c_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 0.0,
+          "max": 0.0,
+          "mean": 0.0
+        },
+        "dq_dv_ah_per_v": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -155.1574731761043,
+          "max": 142.22948493584258,
+          "mean": -5.38481656493513
+        },
+        "abs_current_a": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 0.599947143554687,
+          "max": 0.600044250488281,
+          "mean": 0.6000262100468838
+        },
+        "abs_power_w": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 1.1930415190913202,
+          "max": 2.103504443019913,
+          "mean": 1.9148467028450191
+        }
+      }
+    },
+    {
+      "file": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\second_life_split\\train\\train_mathworks_secondlife_G16C3_cycling053_A_reference.csv",
+      "name": "train_mathworks_secondlife_G16C3_cycling053_A_reference.csv",
+      "role": "transfer_train",
+      "rows": 3585,
+      "features": {
+        "dv_dt_v_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -0.020584960937499952,
+          "max": 3.369140624998046e-05,
+          "mean": -0.0004203426549424686
+        },
+        "di_dt_a_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -2.1240234374997335e-05,
+          "max": 6.896972656489364e-06,
+          "mean": -2.3664955979643065e-08
+        },
+        "dt_dt_c_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 0.0,
+          "max": 0.0,
+          "mean": 0.0
+        },
+        "dq_dv_ah_per_v": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -142.22360388586836,
+          "max": 89.82351516938213,
+          "mean": -3.0587248858231084
+        },
+        "abs_current_a": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 0.599929443359375,
+          "max": 0.60001904296875,
+          "mean": 0.6000041293986174
+        },
+        "abs_power_w": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 1.1927386721373077,
+          "max": 2.090448052352333,
+          "mean": 1.8856910092696197
+        }
+      }
+    },
+    {
+      "file": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\second_life_split\\train\\train_mathworks_secondlife_G17C1_cycling001_A_reference.csv",
+      "name": "train_mathworks_secondlife_G17C1_cycling001_A_reference.csv",
+      "role": "transfer_train",
+      "rows": 954,
+      "features": {
+        "dv_dt_v_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -0.03354999999999997,
+          "max": 0.0,
+          "mean": -0.00038688181751179285
+        },
+        "di_dt_a_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -0.00012902832031502776,
+          "max": 1.6845703119994226e-05,
+          "mean": -4.798361340511216e-07
+        },
+        "dt_dt_c_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 0.0,
+          "max": 0.0,
+          "mean": 0.0
+        },
+        "dq_dv_ah_per_v": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -20.834890815696802,
+          "max": 0.0,
+          "mean": -6.2419635718384825
+        },
+        "abs_current_a": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 3.80108422851562,
+          "max": 3.80159814453125,
+          "mean": 3.801545003255208
+        },
+        "abs_power_w": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 11.484037451745523,
+          "max": 12.884440182293684,
+          "mean": 11.924709996268021
+        }
+      }
+    },
+    {
+      "file": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\second_life_split\\train\\train_mathworks_secondlife_G17C1_cycling016_A_reference.csv",
+      "name": "train_mathworks_secondlife_G17C1_cycling016_A_reference.csv",
+      "role": "transfer_train",
+      "rows": 5285,
+      "features": {
+        "dv_dt_v_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -0.020512695312500107,
+          "max": 2.617187500009166e-05,
+          "mean": -0.00029066134623344377
+        },
+        "di_dt_a_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -2.053833007797934e-05,
+          "max": 3.6926269529891087e-06,
+          "mean": -1.4701561760744899e-08
+        },
+        "dt_dt_c_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 0.0,
+          "max": 0.0,
+          "mean": 0.0
+        },
+        "dq_dv_ah_per_v": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -142.2255787125351,
+          "max": 142.2248553059726,
+          "mean": -5.193241753432438
+        },
+        "abs_current_a": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 0.599927734375,
+          "max": 0.60002197265625,
+          "mean": 0.6000094364740087
+        },
+        "abs_power_w": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 1.1885564190030804,
+          "max": 2.103824469785309,
+          "mean": 1.9114131346847616
+        }
+      }
+    },
+    {
+      "file": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\second_life_split\\train\\train_mathworks_secondlife_G17C1_cycling031_A_reference.csv",
+      "name": "train_mathworks_secondlife_G17C1_cycling031_A_reference.csv",
+      "role": "transfer_train",
+      "rows": 3658,
+      "features": {
+        "dv_dt_v_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -0.019401562500000136,
+          "max": 9.667968750015632e-06,
+          "mean": -0.0004096506159445052
+        },
+        "di_dt_a_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -2.0233154297000233e-05,
+          "max": 3.6010742184844347e-06,
+          "mean": -2.483620286443221e-08
+        },
+        "dt_dt_c_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 0.0,
+          "max": 0.0,
+          "mean": 0.0
+        },
+        "dq_dv_ah_per_v": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -100.3920292058329,
+          "max": 51.71603009132737,
+          "mean": -3.0675351893482716
+        },
+        "abs_current_a": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 0.599910461425781,
+          "max": 0.600011291503906,
+          "mean": 0.5999959614849143
+        },
+        "abs_power_w": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 1.1977912678878064,
+          "max": 2.0907563853558533,
+          "mean": 1.8858543573421869
+        }
+      }
+    },
+    {
+      "file": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\second_life_split\\train\\train_mathworks_secondlife_G17C3_cycling001_A_reference.csv",
+      "name": "train_mathworks_secondlife_G17C3_cycling001_A_reference.csv",
+      "role": "transfer_train",
+      "rows": 953,
+      "features": {
+        "dv_dt_v_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -0.033866210937500085,
+          "max": 0.0,
+          "mean": -0.0003909364137919731
+        },
+        "di_dt_a_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -0.000151245117185006,
+          "max": 1.7333984374978684e-05,
+          "mean": -7.036014969256007e-07
+        },
+        "dt_dt_c_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 0.0,
+          "max": 0.0,
+          "mean": 0.0
+        },
+        "dq_dv_ah_per_v": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -12.457610887090357,
+          "max": 0.0,
+          "mean": -6.06637360105992
+        },
+        "abs_current_a": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 3.80090966796875,
+          "max": 3.80163134765625,
+          "mean": 3.801552931890658
+        },
+        "abs_power_w": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 11.483388357059637,
+          "max": 12.8963127899683,
+          "mean": 11.923212576468996
+        }
+      }
+    },
+    {
+      "file": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\second_life_split\\train\\train_mathworks_secondlife_G17C3_cycling018_A_reference.csv",
+      "name": "train_mathworks_secondlife_G17C3_cycling018_A_reference.csv",
+      "role": "transfer_train",
+      "rows": 5267,
+      "features": {
+        "dv_dt_v_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -0.018778515624999992,
+          "max": 1.7675781250003908e-05,
+          "mean": -0.0002909721645386368
+        },
+        "di_dt_a_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -2.200317382800021e-05,
+          "max": 5.401611328503808e-06,
+          "mean": -8.094371870131882e-09
+        },
+        "dt_dt_c_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 0.0,
+          "max": 0.0,
+          "mean": 0.0
+        },
+        "dq_dv_ah_per_v": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -142.21718750914025,
+          "max": 155.144113011806,
+          "mean": -5.906765346484135
+        },
+        "abs_current_a": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 0.599904846191406,
+          "max": 0.599986267089844,
+          "mean": 0.5999711362694978
+        },
+        "abs_power_w": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 1.1913824842649687,
+          "max": 2.1050482956105223,
+          "mean": 1.9098910469367
+        }
+      }
+    },
+    {
+      "file": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\second_life_split\\train\\train_mathworks_secondlife_G17C3_cycling034_A_reference.csv",
+      "name": "train_mathworks_secondlife_G17C3_cycling034_A_reference.csv",
+      "role": "transfer_train",
+      "rows": 3621,
+      "features": {
+        "dv_dt_v_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -0.017841796874999982,
+          "max": 1.367187500100897e-06,
+          "mean": -0.00041505173812482737
+        },
+        "di_dt_a_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -2.0782470703473166e-05,
+          "max": 3.8146972655139777e-06,
+          "mean": -2.3218980318793308e-08
+        },
+        "dt_dt_c_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 0.0,
+          "max": 0.0,
+          "mean": 0.0
+        },
+        "dq_dv_ah_per_v": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -68.26243749861688,
+          "max": 121.8969617965448,
+          "mean": -2.7911677609798238
+        },
+        "abs_current_a": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 0.599880737304687,
+          "max": 0.599974304199219,
+          "mean": 0.5999597494804343
+        },
+        "abs_power_w": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 1.1949929068948382,
+          "max": 2.091034983045052,
+          "mean": 1.8831345333043552
+        }
+      }
+    },
+    {
+      "file": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\second_life_split\\train\\train_mathworks_secondlife_G18C1_cycling001_A_reference.csv",
+      "name": "train_mathworks_secondlife_G18C1_cycling001_A_reference.csv",
+      "role": "transfer_train",
+      "rows": 988,
+      "features": {
+        "dv_dt_v_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -0.035756640624999836,
+          "max": 0.0,
+          "mean": -0.0005158526339511634
+        },
+        "di_dt_a_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -0.0001676025390651148,
+          "max": 3.6987304689706235e-05,
+          "mean": -5.239880519381991e-07
+        },
+        "dt_dt_c_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 0.0,
+          "max": 0.0,
+          "mean": 0.0
+        },
+        "dq_dv_ah_per_v": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -14.9715371621511,
+          "max": 0.0,
+          "mean": -5.313524357623888
+        },
+        "abs_current_a": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 4.0891357421875,
+          "max": 4.08977416992188,
+          "mean": 4.089669969072227
+        },
+        "abs_power_w": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 11.839645781574726,
+          "max": 13.91729203528404,
+          "mean": 12.775615174474078
+        }
+      }
+    },
+    {
+      "file": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\second_life_split\\train\\train_mathworks_secondlife_G18C1_cycling022_A_reference.csv",
+      "name": "train_mathworks_secondlife_G18C1_cycling022_A_reference.csv",
+      "role": "transfer_train",
+      "rows": 5312,
+      "features": {
+        "dv_dt_v_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -0.02064472656250005,
+          "max": 2.304687499998792e-05,
+          "mean": -0.0002894024768507624
+        },
+        "di_dt_a_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -1.6937255859494904e-05,
+          "max": 4.821777343455569e-06,
+          "mean": -5.73928097634962e-09
+        },
+        "dt_dt_c_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 0.0,
+          "max": 0.0,
+          "mean": 0.0
+        },
+        "dq_dv_ah_per_v": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -142.2245153444274,
+          "max": 142.2225043222807,
+          "mean": -5.872993640598537
+        },
+        "abs_current_a": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 0.59993603515625,
+          "max": 0.600012512207031,
+          "mean": 0.5999921717356487
+        },
+        "abs_power_w": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 1.190038059046983,
+          "max": 2.1060679522155765,
+          "mean": 1.9133529722488598
+        }
+      }
+    },
+    {
+      "file": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\second_life_split\\train\\train_mathworks_secondlife_G18C1_cycling043_A_reference.csv",
+      "name": "train_mathworks_secondlife_G18C1_cycling043_A_reference.csv",
+      "role": "transfer_train",
+      "rows": 3616,
+      "features": {
+        "dv_dt_v_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -0.020493749999999977,
+          "max": 7.519531250110845e-06,
+          "mean": -0.0004146958072628595
+        },
+        "di_dt_a_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -1.831054687495559e-05,
+          "max": 4.1809082030330735e-06,
+          "mean": -2.0136875388654507e-08
+        },
+        "dt_dt_c_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 0.0,
+          "max": 0.0,
+          "mean": 0.0
+        },
+        "dq_dv_ah_per_v": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -121.90160589399899,
+          "max": 71.10876735870718,
+          "mean": -3.2369431176482637
+        },
+        "abs_current_a": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 0.599913269042969,
+          "max": 0.59999365234375,
+          "mean": 0.5999774831754972
+        },
+        "abs_power_w": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 1.1966287270329587,
+          "max": 2.090033385537506,
+          "mean": 1.888982684588279
+        }
+      }
+    },
+    {
+      "file": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\second_life_split\\train\\train_mathworks_secondlife_G18C3_cycling001_A_reference.csv",
+      "name": "train_mathworks_secondlife_G18C3_cycling001_A_reference.csv",
+      "role": "transfer_train",
+      "rows": 1000,
+      "features": {
+        "dv_dt_v_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -0.034309375000000086,
+          "max": 0.0,
+          "mean": -0.0004927661132812498
+        },
+        "di_dt_a_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -0.00013610839843503086,
+          "max": 1.9775390625031974e-05,
+          "mean": -6.146240234343737e-07
+        },
+        "dt_dt_c_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 0.0,
+          "max": 0.0,
+          "mean": 0.0
+        },
+        "dq_dv_ah_per_v": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -15.206907679757856,
+          "max": 0.0,
+          "mean": -5.629970238320066
+        },
+        "abs_current_a": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 4.08927880859375,
+          "max": 4.089900390625,
+          "mean": 4.089847048583985
+        },
+        "abs_power_w": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 11.845703640934753,
+          "max": 13.854142752237893,
+          "mean": 12.743444123435664
+        }
+      }
+    },
+    {
+      "file": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\second_life_split\\train\\train_mathworks_secondlife_G18C3_cycling013_A_reference.csv",
+      "name": "train_mathworks_secondlife_G18C3_cycling013_A_reference.csv",
+      "role": "transfer_train",
+      "rows": 4978,
+      "features": {
+        "dv_dt_v_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -0.01791015624999992,
+          "max": 2.0410156249983658e-05,
+          "mean": -0.0003042839666407191
+        },
+        "di_dt_a_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -2.6580810546961153e-05,
+          "max": 3.448486327994882e-06,
+          "mean": -2.1419931291469414e-08
+        },
+        "dt_dt_c_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 0.0,
+          "max": 0.0,
+          "mean": 0.0
+        },
+        "dq_dv_ah_per_v": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -155.1522096029114,
+          "max": 155.15246209577842,
+          "mean": -5.371389086010567
+        },
+        "abs_current_a": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 0.599903625488281,
+          "max": 0.600013977050781,
+          "mean": 0.6000033526177289
+        },
+        "abs_power_w": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 1.1993894038066863,
+          "max": 2.1024944217911714,
+          "mean": 1.9063462197233805
+        }
+      }
+    },
+    {
+      "file": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\second_life_split\\train\\train_mathworks_secondlife_G18C3_cycling025_A_reference.csv",
+      "name": "train_mathworks_secondlife_G18C3_cycling025_A_reference.csv",
+      "role": "transfer_train",
+      "rows": 3605,
+      "features": {
+        "dv_dt_v_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -0.018478710937499976,
+          "max": 8.789062500014211e-06,
+          "mean": -0.0004173757422416782
+        },
+        "di_dt_a_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -1.9866943359481137e-05,
+          "max": 3.082275390475786e-06,
+          "mean": -2.048614121024863e-08
+        },
+        "dt_dt_c_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 0.0,
+          "max": 0.0,
+          "mean": 0.0
+        },
+        "dq_dv_ah_per_v": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -155.14319760792074,
+          "max": 22.754539352046173,
+          "mean": -2.7397885416685868
+        },
+        "abs_current_a": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 0.599921203613281,
+          "max": 0.599996276855469,
+          "mean": 0.5999835515756382
+        },
+        "abs_power_w": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 1.1942256066800958,
+          "max": 2.0912004103265516,
+          "mean": 1.8803619312827395
+        }
+      }
+    },
+    {
+      "file": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\second_life_split\\train\\train_mathworks_secondlife_G3C1_cycling001_A_reference.csv",
+      "name": "train_mathworks_secondlife_G3C1_cycling001_A_reference.csv",
+      "role": "transfer_train",
+      "rows": 917,
+      "features": {
+        "dv_dt_v_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -0.036951171874999966,
+          "max": 0.0,
+          "mean": -0.0005673931425504361
+        },
+        "di_dt_a_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -0.00013378906250016698,
+          "max": 2.3193359374840128e-05,
+          "mean": -6.253940328522172e-07
+        },
+        "dt_dt_c_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 0.0,
+          "max": 0.0,
+          "mean": 0.0
+        },
+        "dq_dv_ah_per_v": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -25.222824358100073,
+          "max": 0.0,
+          "mean": -5.095544654426257
+        },
+        "abs_current_a": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 4.33567138671875,
+          "max": 4.3362744140625,
+          "mean": 4.33618432537316
+        },
+        "abs_power_w": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 12.460548454806519,
+          "max": 14.709359640637397,
+          "mean": 13.480875941047577
+        }
+      }
+    },
+    {
+      "file": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\second_life_split\\train\\train_mathworks_secondlife_G3C1_cycling022_A_reference.csv",
+      "name": "train_mathworks_secondlife_G3C1_cycling022_A_reference.csv",
+      "role": "transfer_train",
+      "rows": 5232,
+      "features": {
+        "dv_dt_v_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -0.021355078124999816,
+          "max": 3.5644531249934275e-05,
+          "mean": -0.00029230587460579125
+        },
+        "di_dt_a_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -2.5177001953036182e-05,
+          "max": 2.7770996094966804e-06,
+          "mean": -1.3141457093947367e-08
+        },
+        "dt_dt_c_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 0.0,
+          "max": 0.0,
+          "mean": 0.0
+        },
+        "dq_dv_ah_per_v": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -155.15397727969622,
+          "max": 142.22503617770025,
+          "mean": -5.52376038659334
+        },
+        "abs_current_a": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 0.599923278808594,
+          "max": 0.600015930175781,
+          "mean": 0.6000047267482186
+        },
+        "abs_power_w": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 1.194765528116012,
+          "max": 2.105711023635579,
+          "mean": 1.9118107596167058
+        }
+      }
+    },
+    {
+      "file": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\second_life_split\\train\\train_mathworks_secondlife_G3C1_cycling042_A_reference.csv",
+      "name": "train_mathworks_secondlife_G3C1_cycling042_A_reference.csv",
+      "role": "transfer_train",
+      "rows": 3614,
+      "features": {
+        "dv_dt_v_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -0.0207810546874998,
+          "max": 3.2910156249954525e-05,
+          "mean": -0.0004197936032183868
+        },
+        "di_dt_a_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -1.895141601548911e-05,
+          "max": 2.6550292965277222e-06,
+          "mean": -2.024935039954303e-08
+        },
+        "dt_dt_c_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 0.0,
+          "max": 0.0,
+          "mean": 0.0
+        },
+        "dq_dv_ah_per_v": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -60.95792410265143,
+          "max": 131.2943108844588,
+          "mean": -2.9260253394559532
+        },
+        "abs_current_a": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 0.59998779296875,
+          "max": 0.60006640625,
+          "mean": 0.6000566534602846
+        },
+        "abs_power_w": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 1.1885830656391982,
+          "max": 2.0924663340473177,
+          "mean": 1.88773764185976
+        }
+      }
+    },
+    {
+      "file": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\second_life_split\\train\\train_mathworks_secondlife_G5C1_cycling001_A_reference.csv",
+      "name": "train_mathworks_secondlife_G5C1_cycling001_A_reference.csv",
+      "role": "transfer_train",
+      "rows": 941,
+      "features": {
+        "dv_dt_v_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -0.033742968749999935,
+          "max": 0.0,
+          "mean": -0.0003637149433780553
+        },
+        "di_dt_a_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -0.000152587890625,
+          "max": 1.8188476565095257e-05,
+          "mean": -7.169847153932655e-07
+        },
+        "dt_dt_c_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 0.0,
+          "max": 0.0,
+          "mean": 0.0
+        },
+        "dq_dv_ah_per_v": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -13.3474235753369,
+          "max": 0.0,
+          "mean": -6.527442548674858
+        },
+        "abs_current_a": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 3.64071435546875,
+          "max": 3.641439453125,
+          "mean": 3.641371081037045
+        },
+        "abs_power_w": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 11.118798445709801,
+          "max": 12.36209252507763,
+          "mean": 11.455486278446974
+        }
+      }
+    },
+    {
+      "file": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\second_life_split\\train\\train_mathworks_secondlife_G5C1_cycling014_A_reference.csv",
+      "name": "train_mathworks_secondlife_G5C1_cycling014_A_reference.csv",
+      "role": "transfer_train",
+      "rows": 5318,
+      "features": {
+        "dv_dt_v_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -0.012654492187500033,
+          "max": 2.187500000006004e-05,
+          "mean": -0.0002859760446537703
+        },
+        "di_dt_a_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -3.1738281249527045e-05,
+          "max": 1.0559082031458278e-05,
+          "mean": -2.077353005106821e-08
+        },
+        "dt_dt_c_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 0.0,
+          "max": 0.0,
+          "mean": 0.0
+        },
+        "dq_dv_ah_per_v": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -155.16912876304625,
+          "max": 142.24510993550507,
+          "mean": -5.274935694809026
+        },
+        "abs_current_a": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 0.599956665039063,
+          "max": 0.600103210449219,
+          "mean": 0.6000799227022685
+        },
+        "abs_power_w": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 1.1977022814175597,
+          "max": 2.1061143594152947,
+          "mean": 1.9049179854917517
+        }
+      }
+    },
+    {
+      "file": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\second_life_split\\train\\train_mathworks_secondlife_G5C1_cycling027_A_reference.csv",
+      "name": "train_mathworks_secondlife_G5C1_cycling027_A_reference.csv",
+      "role": "transfer_train",
+      "rows": 3626,
+      "features": {
+        "dv_dt_v_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -0.0174570312500002,
+          "max": 1.7285156250101963e-05,
+          "mean": -0.0004160175641202427
+        },
+        "di_dt_a_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -1.730346679695849e-05,
+          "max": 1.1047363281502243e-05,
+          "mean": -2.3245877214834954e-08
+        },
+        "dt_dt_c_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 0.0,
+          "max": 0.0,
+          "mean": 0.0
+        },
+        "dq_dv_ah_per_v": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -71.11931424053344,
+          "max": 77.58276120943192,
+          "mean": -2.937661057032701
+        },
+        "abs_current_a": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 0.599971252441406,
+          "max": 0.600090881347656,
+          "mean": 0.6000557152842266
+        },
+        "abs_power_w": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 1.1925527281222335,
+          "max": 2.092192799680065,
+          "mean": 1.881550897799406
+        }
+      }
+    },
+    {
+      "file": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\second_life_split\\train\\train_mathworks_secondlife_G6C1_cycling001_A_reference.csv",
+      "name": "train_mathworks_secondlife_G6C1_cycling001_A_reference.csv",
+      "role": "transfer_train",
+      "rows": 1641,
+      "features": {
+        "dv_dt_v_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -0.030020117187500084,
+          "max": 0.0,
+          "mean": -0.00036922268957571624
+        },
+        "di_dt_a_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -0.0001580810546850664,
+          "max": 3.210449219004374e-05,
+          "mean": -2.422065432631445e-07
+        },
+        "dt_dt_c_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 0.0,
+          "max": 0.0,
+          "mean": 0.0
+        },
+        "dq_dv_ah_per_v": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -18.98803587051207,
+          "max": 0.0,
+          "mean": -6.100236120201728
+        },
+        "abs_current_a": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 2.54282934570313,
+          "max": 2.54344116210937,
+          "mean": 2.5433152154507543
+        },
+        "abs_power_w": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 7.19082187503004,
+          "max": 8.726259251016252,
+          "mean": 8.015260084960595
+        }
+      }
+    },
+    {
+      "file": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\second_life_split\\train\\train_mathworks_secondlife_G6C1_cycling018_A_reference.csv",
+      "name": "train_mathworks_secondlife_G6C1_cycling018_A_reference.csv",
+      "role": "transfer_train",
+      "rows": 5161,
+      "features": {
+        "dv_dt_v_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -0.01933085937500012,
+          "max": 1.5917968750001066e-05,
+          "mean": -0.00029696143552606085
+        },
+        "di_dt_a_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -1.8127441406501354e-05,
+          "max": 3.753662109529099e-06,
+          "mean": -1.6686805942448284e-08
+        },
+        "dt_dt_c_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 0.0,
+          "max": 0.0,
+          "mean": 0.0
+        },
+        "dq_dv_ah_per_v": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -155.16504104203776,
+          "max": 142.23420863125307,
+          "mean": -5.628306179418088
+        },
+        "abs_current_a": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 0.59995751953125,
+          "max": 0.600056213378906,
+          "mean": 0.6000441233090389
+        },
+        "abs_power_w": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 1.1894453711941844,
+          "max": 2.102979065646744,
+          "mean": 1.9096123754741527
+        }
+      }
+    },
+    {
+      "file": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\second_life_split\\train\\train_mathworks_secondlife_G6C1_cycling034_A_reference.csv",
+      "name": "train_mathworks_secondlife_G6C1_cycling034_A_reference.csv",
+      "role": "transfer_train",
+      "rows": 3599,
+      "features": {
+        "dv_dt_v_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -0.01812578124999975,
+          "max": 1.5136718749975131e-05,
+          "mean": -0.0004165167407613226
+        },
+        "di_dt_a_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -2.1881103515475342e-05,
+          "max": 4.0588378905082045e-06,
+          "mean": -2.430213362224829e-08
+        },
+        "dt_dt_c_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 0.0,
+          "max": 0.0,
+          "mean": 0.0
+        },
+        "dq_dv_ah_per_v": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -142.2358651705737,
+          "max": 77.58218512810258,
+          "mean": -2.873423598516954
+        },
+        "abs_current_a": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 0.599971923828125,
+          "max": 0.600069458007813,
+          "mean": 0.6000542497732931
+        },
+        "abs_power_w": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 1.1991055377552515,
+          "max": 2.0928757340607644,
+          "mean": 1.882636253286981
+        }
+      }
+    },
+    {
+      "file": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\second_life_split\\train\\train_mathworks_secondlife_G8C1_cycling001_A_reference.csv",
+      "name": "train_mathworks_secondlife_G8C1_cycling001_A_reference.csv",
+      "role": "transfer_train",
+      "rows": 978,
+      "features": {
+        "dv_dt_v_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -0.03443476562500014,
+          "max": 0.0,
+          "mean": -0.0005019152807068001
+        },
+        "di_dt_a_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -0.00011328124999998579,
+          "max": 2.6733398434952704e-05,
+          "mean": -4.183841385383908e-07
+        },
+        "dt_dt_c_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 0.0,
+          "max": 0.0,
+          "mean": 0.0
+        },
+        "dq_dv_ah_per_v": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -12.31102402999293,
+          "max": 0.0,
+          "mean": -5.5358716914890485
+        },
+        "abs_current_a": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 4.08956005859375,
+          "max": 4.090087890625,
+          "mean": 4.090005045323284
+        },
+        "abs_power_w": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 11.84271022280849,
+          "max": 13.844644861345483,
+          "mean": 12.741408606446505
+        }
+      }
+    },
+    {
+      "file": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\second_life_split\\train\\train_mathworks_secondlife_G8C1_cycling019_A_reference.csv",
+      "name": "train_mathworks_secondlife_G8C1_cycling019_A_reference.csv",
+      "role": "transfer_train",
+      "rows": 5247,
+      "features": {
+        "dv_dt_v_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -0.020960351562499868,
+          "max": 1.855468750000533e-05,
+          "mean": -0.0002899217893856013
+        },
+        "di_dt_a_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -1.644897460900685e-05,
+          "max": 4.3640136719869105e-06,
+          "mean": -9.50366355164347e-09
+        },
+        "dt_dt_c_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 0.0,
+          "max": 0.0,
+          "mean": 0.0
+        },
+        "dq_dv_ah_per_v": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -142.22962963819842,
+          "max": 142.22857350422106,
+          "mean": -5.664587347669969
+        },
+        "abs_current_a": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 0.599970886230469,
+          "max": 0.600044494628906,
+          "mean": 0.6000257639433285
+        },
+        "abs_power_w": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 1.1996498749832865,
+          "max": 2.105952183030511,
+          "mean": 1.9115274481262514
+        }
+      }
+    },
+    {
+      "file": "C:\\Users\\Lenovo\\Documents\\predication_battery_soc and soh\\second_life_split\\train\\train_mathworks_secondlife_G8C1_cycling036_A_reference.csv",
+      "name": "train_mathworks_secondlife_G8C1_cycling036_A_reference.csv",
+      "role": "transfer_train",
+      "rows": 3562,
+      "features": {
+        "dv_dt_v_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -0.01976992187500004,
+          "max": 0.0,
+          "mean": -0.0004253306385106682
+        },
+        "di_dt_a_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -2.200317382800021e-05,
+          "max": 5.126953125045297e-06,
+          "mean": -2.3115223408348715e-08
+        },
+        "dt_dt_c_per_s": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 0.0,
+          "max": 0.0,
+          "mean": 0.0
+        },
+        "dq_dv_ah_per_v": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": -34.13629861190377,
+          "max": 0.0,
+          "mean": -2.730773938469882
+        },
+        "abs_current_a": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 0.599969604492188,
+          "max": 0.600080200195312,
+          "mean": 0.6000574210765053
+        },
+        "abs_power_w": {
+          "available": true,
+          "finite_ratio": 1.0,
+          "min": 1.1897011425347328,
+          "max": 2.092579142536642,
+          "mean": 1.883839384887493
+        }
+      }
+    }
+  ]
+}

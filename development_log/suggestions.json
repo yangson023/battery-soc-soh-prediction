@@ -297,5 +297,115 @@
     "text": "SOH-only Second-Life 迁移候选已通过分段审核并晋级为当前冠军模型，旧冠军已归档备份。",
     "source": "冠军晋级自动记录",
     "dedupe_key": "soh-only-transfer-promoted"
+  },
+  {
+    "id": "ADV-20260530-001",
+    "created_at": "2026-05-30T10:00:00",
+    "category": "标签与评价",
+    "priority": "P0",
+    "status": "已完成",
+    "text": "建立真实逐点 SOC 标签流水线：对含完整恒流充放电容量轨迹的 CSV/XLSX/MAT，优先读取 capacity_ah/charge_ah/discharge_capacity_ah；若只有 current_a 和 time_s，则用库仑积分 Q(t)=∫I(t)dt 生成容量轨迹，再按充电或放电方向转换为 soc_raw_pct。",
+    "source": "当前讨论建议",
+    "dedupe_key": "real-point-soc-label-pipeline"
+  },
+  {
+    "id": "ADV-20260530-002",
+    "created_at": "2026-05-30T10:01:00",
+    "category": "标签与评价",
+    "priority": "P0",
+    "status": "已完成",
+    "text": "建立循环 SOH 真值标签流水线：对每节电芯识别首个标准 RPT 或 BOL 循环容量 Q_BOL，并对后续循环计算 soh_raw_pct=100*Q_cycle/Q_BOL；若数据为 second-life 起点，则在文件元数据中标注 soh_basis=second_life_start，避免与全新电芯绝对 SOH 混用。",
+    "source": "当前讨论建议",
+    "dedupe_key": "cycle-soh-ground-truth-pipeline"
+  },
+  {
+    "id": "ADV-20260530-003",
+    "created_at": "2026-05-30T10:02:00",
+    "category": "数据治理",
+    "priority": "P0",
+    "status": "已完成",
+    "text": "统一正式验证文件格式：每个导出的验证 CSV 至少包含 source_file、cell_id、cycle_index、time_s、current_a、voltage_v、temperature_c、charge_ah、soc_raw_pct、soh_raw_pct、soc_source、soh_source、label_grade、soh_basis，用于区分 A 级真值、B 级代理标签和仅预测数据。",
+    "source": "当前讨论建议",
+    "dedupe_key": "formal-label-file-schema"
+  },
+  {
+    "id": "ADV-20260530-004",
+    "created_at": "2026-05-30T10:03:00",
+    "category": "模型实验",
+    "priority": "P1",
+    "status": "待执行",
+    "text": "在获得真实逐点 SOC 与循环 SOH 标签后，重新训练时采用分阶段策略：先冻结当前冠军作为基线，只在 A 级验证集上评估；再训练增强 Transformer 候选；最后按 SOC 区间、SOH 区间、电芯编号和数据来源输出误差图，满足分段稳定后再替换冠军。",
+    "source": "当前讨论建议",
+    "dedupe_key": "real-label-retraining-gate"
+  },
+  {
+    "id": "ADV-20260530-005",
+    "created_at": "2026-05-30T10:04:00",
+    "category": "标签与评价",
+    "priority": "P1",
+    "status": "已完成",
+    "text": "为标签生成器增加人工抽检清单：每批新数据至少抽查两节电芯、三个循环和三个 SOC 区间，核对电流方向、容量单调性、SOC 起止点是否接近 0/100%、SOH 是否随循环总体下降，并把异常样本写入 rejected_labels.csv。",
+    "source": "当前讨论建议",
+    "dedupe_key": "label-generator-manual-audit"
+  },
+  {
+    "id": "ADV-20260530-006",
+    "created_at": "2026-05-30T15:21:56",
+    "category": "数据治理",
+    "priority": "P0",
+    "status": "已完成",
+    "text": "已基于当前 reference_labels 与 second_life_split/train 数据建立逐点 SOC / 循环 SOH 标签质量门控：A 级通过 43 个，复核 0 个，拒收 0 个。",
+    "source": "标签质量门控自动记录",
+    "dedupe_key": "soc-soh-label-quality-gate-v1"
+  },
+  {
+    "id": "ADV-20260531-001",
+    "created_at": "2026-05-31T10:00:00",
+    "category": "比赛方案对齐",
+    "priority": "P0",
+    "status": "待执行",
+    "text": "按比赛评分标准重构技术报告主线：30分技术方案突出LFP平台区机理、混动动态工况和数据标定；20分创新性突出Transformer时序建模、SOH-only迁移校准和标签质量门控；20分验证突出温度、老化、工况、噪声和初始SOC误差边界；30分答辩突出MVP可视化闭环。",
+    "source": "比赛方案解读",
+    "dedupe_key": "competition-report-score-alignment"
+  },
+  {
+    "id": "ADV-20260531-002",
+    "created_at": "2026-05-31T10:01:00",
+    "category": "模型实验",
+    "priority": "P0",
+    "status": "待执行",
+    "text": "建立复杂动态工况验证集：在现有A_reference数据外，增加模拟混动脉冲电流、启停切换、再生制动、纯电/增程/并联模式切换片段，并输出SOC平台区20%-80%误差图，直接回应赛题对混动工况鲁棒性的要求。",
+    "source": "比赛方案解读",
+    "dedupe_key": "hybrid-dynamic-validation-set"
+  },
+  {
+    "id": "ADV-20260531-003",
+    "created_at": "2026-05-31T10:02:00",
+    "category": "模型实验",
+    "priority": "P1",
+    "status": "待执行",
+    "text": "将当前冠军模型定位为基线冠军，新增端到端增强Transformer候选：输入增加dV/dt、dI/dt、dQ/dV、功率、C-rate、温升速率等物理特征，采用分SOC区间与分SOH阶段门槛，只有在平台区和老化阶段同时稳定改善时才替换冠军。",
+    "source": "比赛方案解读",
+    "dedupe_key": "enhanced-transformer-candidate-for-competition"
+  },
+  {
+    "id": "ADV-20260531-004",
+    "created_at": "2026-05-31T10:03:00",
+    "category": "界面展示",
+    "priority": "P1",
+    "status": "待执行",
+    "text": "MVP界面新增比赛答辩看板：展示数据质量门控、训练/验证/预测隔离、当前冠军摘要、分SOC/SOH误差图、异常输入拦截记录和模型适用边界，使评委能直接看到方案完整性与工程落地性。",
+    "source": "比赛方案解读",
+    "dedupe_key": "competition-defense-dashboard"
+  },
+  {
+    "id": "ADV-20260531-005",
+    "created_at": "2026-05-31T22:10:23",
+    "category": "特征工程",
+    "priority": "P0",
+    "status": "已完成",
+    "text": "已基于当前 A_reference 数据批量生成物理增强特征：dv_dt_v_per_s、di_dt_a_per_s、dt_dt_c_per_s、dq_dv_ah_per_v、abs_current_a、abs_power_w；当前冠军模型输入维度保持不变，新增特征用于增强 Transformer 候选和比赛答辩可视化。",
+    "source": "物理特征处理自动记录",
+    "dedupe_key": "physical-enhanced-features-v1"
   }
 ]

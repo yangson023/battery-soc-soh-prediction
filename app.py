@@ -44,6 +44,14 @@ DEFAULT_FILES = [
 ]
 
 FEATURES = ["time_s", "current_a", "voltage_v", "temperature_c", "charge_ah"]
+PHYSICAL_ENHANCED_FEATURES = [
+    "dv_dt_v_per_s",
+    "di_dt_a_per_s",
+    "dt_dt_c_per_s",
+    "dq_dv_ah_per_v",
+    "abs_current_a",
+    "abs_power_w",
+]
 ROOT_DIR = Path(__file__).resolve().parent
 PROCESSED_DIR = ROOT_DIR / "processed_data"
 MODEL_DIR = ROOT_DIR / "models"
@@ -843,6 +851,13 @@ def add_physical_quantities(data: pd.DataFrame, capacity_ah: float | None = None
     c_rate = current / nominal_capacity
     dv = np.gradient(voltage) if len(voltage) > 1 else np.zeros_like(voltage)
     di = np.gradient(current) if len(current) > 1 else np.zeros_like(current)
+    dtemp = np.gradient(df["temperature_c"].to_numpy(dtype=float)) if len(df) > 1 else np.zeros(len(df))
+    dcharge = np.gradient(charge) if len(charge) > 1 else np.zeros_like(charge)
+    dv_dt = np.divide(dv, dt, out=np.zeros_like(dv, dtype=float), where=dt > 1e-9)
+    di_dt = np.divide(di, dt, out=np.zeros_like(di, dtype=float), where=dt > 1e-9)
+    dtemp_dt = np.divide(dtemp, dt, out=np.zeros_like(dtemp, dtype=float), where=dt > 1e-9)
+    dq_dv = np.divide(dcharge, dv, out=np.zeros_like(dcharge, dtype=float), where=np.abs(dv) > 1e-6)
+    dq_dv = np.clip(dq_dv, -500.0, 500.0)
     resistance = np.full(len(df), np.nan)
     valid = np.abs(di) > 1e-6
     resistance[valid] = np.clip(np.abs(dv[valid] / di[valid]) * 1000.0, 0, 500)
@@ -850,12 +865,18 @@ def add_physical_quantities(data: pd.DataFrame, capacity_ah: float | None = None
     df["dt_s"] = dt
     df["operation_mode_code"] = {"rest": 0, "charge": 1, "discharge": -1}.get(mode, 0)
     df["power_w"] = power_w
+    df["abs_power_w"] = np.abs(power_w)
     df["energy_wh"] = energy_wh
     df["delta_charge_ah"] = current * dt / 3600.0
     df["coulomb_count_ah"] = current_integral_ah
     df["usable_capacity_ah"] = usable_capacity_ah
     df["nominal_capacity_ah"] = nominal_capacity
     df["c_rate"] = c_rate
+    df["abs_current_a"] = np.abs(current)
+    df["dv_dt_v_per_s"] = dv_dt
+    df["di_dt_a_per_s"] = di_dt
+    df["dt_dt_c_per_s"] = dtemp_dt
+    df["dq_dv_ah_per_v"] = dq_dv
     df["soc_coulomb_pct"] = np.clip(soc_coulomb, 0, 100) if np.isfinite(soc_coulomb).any() else np.nan
     df["soc_voltage_pct"] = np.clip(soc_voltage, 0, 100) if np.isfinite(soc_voltage).any() else np.nan
     df["soc_estimated_pct"] = np.clip(soc_est, 0, 100)
@@ -896,10 +917,12 @@ def generate_reference_labels(
         progress = q_progress
         cycle_capacity_ah = q_capacity
         capacity_basis = "recorded_charge_ah"
+        soc_source = "recorded_capacity_track"
     else:
         progress = integrated_progress
         cycle_capacity_ah = integrated_capacity
         capacity_basis = "integrated_current_a"
+        soc_source = "coulomb_integral_current_time"
     if cycle_capacity_ah <= 1e-9:
         raise ValueError(f"{source_name} 未检测到有效容量轨迹，无法生成标签。")
     coverage = cycle_capacity_ah / bol_capacity_ah
@@ -915,6 +938,8 @@ def generate_reference_labels(
     progress_pct = np.clip(progress / cycle_capacity_ah * 100.0, 0, 100)
     soc = 100.0 - progress_pct if mode == "discharge" else progress_pct
     soh = float(np.clip(cycle_capacity_ah / bol_capacity_ah * 100.0, 0, 120))
+    source_marker = f"{source_name} {' '.join(str(value) for value in data.get('source_dataset', []))}".lower()
+    soh_basis = "second_life_start" if "second-life" in source_marker or "secondlife" in source_marker else "absolute_bol"
     labeled = measured.copy()
     labeled.insert(0, "cell_id", safe_filename(source_name))
     labeled.insert(1, "cycle_index", cycle_index.strip() or "reference_cycle")
@@ -925,6 +950,10 @@ def generate_reference_labels(
     labeled["measured_cycle_capacity_ah"] = cycle_capacity_ah
     labeled["label_method"] = "RPT_coulomb_count_with_Q_BOL"
     labeled["label_quality"] = "A_reference"
+    labeled["label_grade"] = "A"
+    labeled["soc_source"] = soc_source
+    labeled["soh_source"] = "rpt_cycle_capacity_over_reference_capacity"
+    labeled["soh_basis"] = soh_basis
     labeled["capacity_basis"] = capacity_basis
     labeled["operation_mode"] = mode
     audit = {
@@ -938,8 +967,12 @@ def generate_reference_labels(
         "soc_end_pct": float(soc[-1]),
         "coverage_pct": float(coverage * 100.0),
         "capacity_basis": capacity_basis,
+        "soc_source": soc_source,
+        "soh_source": "rpt_cycle_capacity_over_reference_capacity",
+        "soh_basis": soh_basis,
         "label_method": "RPT_coulomb_count_with_Q_BOL",
         "label_quality": "A_reference",
+        "label_grade": "A",
     }
     return labeled, audit
 
